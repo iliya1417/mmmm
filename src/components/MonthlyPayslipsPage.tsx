@@ -37,6 +37,7 @@ import {
   getPayslipAvailableYears,
 } from '../utils/monthlyPayslips';
 import { extractEmployeeDepartments } from '../utils/manualSalaryFilter';
+import { matchesEmployeeNameOrCode, normalizePersianSearchText } from '../utils/employeeFilter';
 import {
   downloadBatchPayslipsXlsx,
   downloadEmployeePayslipXlsx,
@@ -113,6 +114,8 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
     previewRows: ExcelImportPreviewRow[];
   } | null>(null);
   const payslipExcelInputRef = useRef<HTMLInputElement>(null);
+
+  const [employeeSearchQuery, setEmployeeSearchQuery] = useState('');
 
   // Filters for "by-month" mode
   const [searchQuery, setSearchQuery] = useState('');
@@ -210,8 +213,19 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
     [appState, activePeriodKeyForMonthMode]
   );
 
+  const searchedEmployeesForSelector = useMemo(() => {
+    const qNorm = normalizePersianSearchText(employeeSearchQuery);
+    if (!qNorm) return appState.employees;
+    return appState.employees.filter(
+      (emp) =>
+        matchesEmployeeNameOrCode(emp, employeeSearchQuery) ||
+        normalizePersianSearchText(emp.department).includes(qNorm) ||
+        normalizePersianSearchText(emp.nationalId).includes(qNorm)
+    );
+  }, [appState.employees, employeeSearchQuery]);
+
   const filteredMonthPayslips = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const qNorm = normalizePersianSearchText(searchQuery);
     return monthPackage.report.payslips.filter((slip) => {
       const emp = slip.employee;
       if (
@@ -223,12 +237,12 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
       if (!selectedContracts.includes(emp.employmentType)) {
         return false;
       }
-      if (!q) return true;
+      if (!qNorm) return true;
       return (
-        emp.fullName.toLowerCase().includes(q) ||
-        emp.personnelCode.toLowerCase().includes(q) ||
-        emp.nationalId.toLowerCase().includes(q) ||
-        emp.bankAccount.toLowerCase().includes(q)
+        matchesEmployeeNameOrCode(emp, searchQuery) ||
+        normalizePersianSearchText(emp.nationalId).includes(qNorm) ||
+        normalizePersianSearchText(emp.bankAccount).includes(qNorm) ||
+        normalizePersianSearchText(emp.department).includes(qNorm)
       );
     });
   }, [
@@ -579,81 +593,174 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
 
       {viewMode === 'by-employee' ? (
         <>
-          {/* Employee & Year Selection Bar */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col md:flex-row md:items-end justify-between gap-4 no-print">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 max-w-2xl">
-              <div>
-                <label
-                  htmlFor="payslip-employee-select"
-                  className="block text-xs font-medium text-slate-600 mb-1"
-                >
-                  انتخاب کارمند
-                </label>
-                <select
-                  id="payslip-employee-select"
-                  value={selectedEmployeeId}
-                  onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-                >
-                  {appState.employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.fullName}
-                      {emp.personnelCode.trim()
-                        ? ` (کد ${toPersianDigits(emp.personnelCode)})`
-                        : ''}
-                      {!emp.isActive ? ' — غیرفعال' : ''}
-                    </option>
-                  ))}
-                </select>
+          {/* Sticky Top Search-Based Employee & Year Selection Toolbar */}
+          <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm p-3.5 sm:p-4 space-y-3 no-print">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end gap-3 flex-1">
+                <div className="flex-1 min-w-[230px] max-w-md">
+                  <label
+                    htmlFor="payslip-employee-search"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    جستجو و انتخاب کارمند
+                  </label>
+                  <div className="relative">
+                    <Search
+                      className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="payslip-employee-search"
+                      type="text"
+                      value={employeeSearchQuery}
+                      onChange={(e) => setEmployeeSearchQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === 'Enter' &&
+                          searchedEmployeesForSelector.length > 0
+                        ) {
+                          e.preventDefault();
+                          setSelectedEmployeeId(searchedEmployeesForSelector[0].id);
+                        }
+                      }}
+                      placeholder="نام، نام خانوادگی، کد پرسنلی یا واحد..."
+                      className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+                    />
+                    {employeeSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setEmployeeSearchQuery('')}
+                        aria-label="پاک کردن جستجوی کارمند"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="payslip-year-select"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    سال مالی
+                  </label>
+                  <select
+                    id="payslip-year-select"
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-white text-slate-900 font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                  >
+                    {availableYears.map((y) => (
+                      <option key={y} value={y}>
+                        سال {toPersianDigits(y)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {selectedEmployee && (
+                  <div className="px-3 py-2 rounded-md bg-teal-50 border border-teal-200 text-xs text-teal-900">
+                    <span className="text-[11px] text-teal-700">کارمند انتخابی: </span>
+                    <strong className="font-semibold">{selectedEmployee.fullName}</strong>
+                    {selectedEmployee.personnelCode.trim() && (
+                      <span className="font-mono-num text-[11px] opacity-85 mr-1">
+                        (کد {toPersianDigits(selectedEmployee.personnelCode)})
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div>
-                <label
-                  htmlFor="payslip-year-select"
-                  className="block text-xs font-medium text-slate-600 mb-1"
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAllMonths(false)}
+                  aria-pressed={!showAllMonths}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                    !showAllMonths
+                      ? 'bg-teal-50 text-teal-900 border-teal-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
                 >
-                  سال مالی
-                </label>
-                <select
-                  id="payslip-year-select"
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-white text-slate-900 font-mono-num focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                  فقط ماه‌های دارای اطلاعات / دوره جاری
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAllMonths(true)}
+                  aria-pressed={showAllMonths}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                    showAllMonths
+                      ? 'bg-teal-50 text-teal-900 border-teal-300'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
                 >
-                  {availableYears.map((y) => (
-                    <option key={y} value={y}>
-                      سال {toPersianDigits(y)}
-                    </option>
-                  ))}
-                </select>
+                  نمایش همه ۱۲ ماه سال
+                </button>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAllMonths(false)}
-                aria-pressed={!showAllMonths}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
-                  !showAllMonths
-                    ? 'bg-teal-50 text-teal-900 border-teal-300'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                فقط ماه‌های دارای اطلاعات / دوره جاری
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAllMonths(true)}
-                aria-pressed={showAllMonths}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors ${
-                  showAllMonths
-                    ? 'bg-teal-50 text-teal-900 border-teal-300'
-                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                نمایش همه ۱۲ ماه سال
-              </button>
+            {/* Search-Matched Employees Quick Picker Strip */}
+            <div className="pt-2.5 border-t border-slate-100">
+              {searchedEmployeesForSelector.length === 0 ? (
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-500 py-1">
+                  <span>کارمندی با این عبارت جستجو یافت نشد.</span>
+                  <button
+                    type="button"
+                    onClick={() => setEmployeeSearchQuery('')}
+                    className="text-teal-700 hover:text-teal-900 font-medium hover:underline"
+                  >
+                    نمایش همه کارمندان
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="max-h-24 overflow-y-auto flex flex-wrap gap-1.5"
+                  role="listbox"
+                  aria-label="نتایج جستجوی کارمندان برای فیش حقوقی"
+                >
+                  {searchedEmployeesForSelector.map((emp) => {
+                    const isSelected = emp.id === selectedEmployeeId;
+                    return (
+                      <button
+                        key={emp.id}
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedEmployeeId(emp.id)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border transition-colors whitespace-nowrap ${
+                          isSelected
+                            ? 'bg-teal-700 text-white border-teal-700 font-semibold shadow-2xs'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-teal-50 hover:border-teal-300'
+                        }`}
+                      >
+                        <span>{emp.fullName}</span>
+                        {emp.personnelCode.trim() && (
+                          <span
+                            className={`text-[11px] font-mono-num ${
+                              isSelected ? 'text-teal-100' : 'text-slate-500'
+                            }`}
+                          >
+                            ({toPersianDigits(emp.personnelCode)})
+                          </span>
+                        )}
+                        {!emp.isActive && (
+                          <span
+                            className={`text-[10px] px-1 rounded ${
+                              isSelected
+                                ? 'bg-teal-900/50 text-white'
+                                : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            غیرفعال
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
@@ -974,8 +1081,8 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
         </>
       ) : (
         <>
-          {/* Month-wide Filter & Summary Bar */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 no-print">
+          {/* Sticky Top Month-wide Search & Year Bar */}
+          <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm p-3.5 sm:p-4 no-print">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap items-end gap-3">
                 <div>
@@ -1038,7 +1145,7 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="نام، کد پرسنلی یا شماره حساب..."
-                      className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                      className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
                     {searchQuery && (
                       <button
@@ -1083,17 +1190,17 @@ export const MonthlyPayslipsPage: React.FC<MonthlyPayslipsPageProps> = ({
                 </div>
               </div>
             </div>
+          </div>
 
-            <div className="pt-3 border-t border-slate-200">
-              <ContractDepartmentChecklist
-                departments={departments}
-                selectedDepartments={selectedDepartments}
-                selectedContracts={selectedContracts}
-                onChangeDepartments={setSelectedDepartments}
-                onChangeContracts={setSelectedContracts}
-                idPrefix="batch-payslip"
-              />
-            </div>
+          <div className="bg-white border border-slate-200 rounded-lg p-3.5 no-print">
+            <ContractDepartmentChecklist
+              departments={departments}
+              selectedDepartments={selectedDepartments}
+              selectedContracts={selectedContracts}
+              onChangeDepartments={setSelectedDepartments}
+              onChangeContracts={setSelectedContracts}
+              idPrefix="batch-payslip"
+            />
           </div>
 
           {/* All Employees' Collapsible Payslip Drawers for Selected Month */}

@@ -35,6 +35,7 @@ import {
   extractTiersFromManualPayments,
 } from '../utils/tierExtraction';
 import {
+  downloadManualSalaryNameAmountUnitXlsx,
   downloadRtlThreeColumnXlsx,
   downloadSalaryTiersTableXlsx,
   type ThreeColumnExcelRow,
@@ -412,6 +413,46 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
     window.setTimeout(() => setExcelImportStatus(null), 5000);
   };
 
+  const handleExportNameAmountUnitXlsx = () => {
+    const exportRows = activeEmployees.map((emp) => {
+      const tiers = getEmployeeDraftTiers(emp);
+      const customs = getEmployeeDraftCustomTiers(emp);
+      const totalAmt = sumManualSalaries(tiers) + sumCustomTierAmounts(customs);
+      const primaryTierIdx = tiers.findIndex((val) => val > 0);
+      const firstCustomLabel = Object.keys(customs).find((lbl) => (customs[lbl] ?? 0) > 0);
+      const unitType =
+        primaryTierIdx >= 0
+          ? SALARY_TIER_LABELS[primaryTierIdx]
+          : firstCustomLabel || emp.department || 'عمومی';
+      const spaceIdx = emp.fullName.trim().indexOf(' ');
+      const firstName =
+        emp.firstName?.trim() ||
+        (spaceIdx > 0 ? emp.fullName.trim().slice(0, spaceIdx) : emp.fullName);
+      const lastName =
+        emp.lastName?.trim() ||
+        (spaceIdx > 0 ? emp.fullName.trim().slice(spaceIdx + 1).trim() : emp.fullName);
+      return {
+        firstName,
+        lastName,
+        fullName: emp.fullName,
+        amount: Math.max(0, Math.round(totalAmt)),
+        unitType,
+      };
+    });
+    const totalAmount = exportRows.reduce((sum, r) => sum + r.amount, 0);
+    downloadManualSalaryNameAmountUnitXlsx(
+      exportRows,
+      `salary-tiers-name-amount-unit-${periodKey}.xlsx`
+    );
+    setExcelImportStatus({
+      type: 'success',
+      message: `خروجی اکسل «ردیف | نام و نام خانوادگی | مبلغ | محل خدمت» آماده شد (${toPersianDigits(
+        exportRows.length
+      )} نفر · جمع: ${formatMoney(totalAmount)} ${currency}).`,
+    });
+    window.setTimeout(() => setExcelImportStatus(null), 5000);
+  };
+
   const handleExcelImportFile = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -422,7 +463,8 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
     try {
       const rows = await parseSpreadsheetFile(file);
       const result = importManualTiersFromRows(rows, employees);
-      if (result.matchedEmployeeCount === 0) {
+      const issueCount = result.issues?.length ?? 0;
+      if (result.matchedEmployeeCount === 0 && issueCount === 0) {
         setExcelImportStatus({
           type: 'error',
           message:
@@ -437,22 +479,30 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
         if (!prevEmp) return true;
         return (
           JSON.stringify(prevEmp.manualSalaries) !==
-          JSON.stringify(nextEmp.manualSalaries)
+            JSON.stringify(nextEmp.manualSalaries) ||
+          JSON.stringify(prevEmp.customTierAmounts ?? {}) !==
+            JSON.stringify(nextEmp.customTierAmounts ?? {})
         );
       });
       const previewSource =
-        changedEmployees.length > 0
-          ? changedEmployees
-          : result.updatedEmployees.slice(0, result.matchedEmployeeCount);
+        result.matchedEmployeeCount === 0
+          ? []
+          : changedEmployees.length > 0
+            ? changedEmployees
+            : result.updatedEmployees.slice(0, result.matchedEmployeeCount);
 
       const previewRows: ExcelImportPreviewRow[] = previewSource.map((emp) => {
         const tiers = emp.manualSalaries ?? [];
-        const tierSum = sumManualSalaries(tiers);
-        const nonZeroLabels = tiers
-          .map((amt, idx) =>
+        const customMap = emp.customTierAmounts ?? {};
+        const tierSum = sumManualSalaries(tiers) + sumCustomTierAmounts(customMap);
+        const nonZeroLabels = [
+          ...tiers.map((amt, idx) =>
             amt > 0 ? `${SALARY_TIER_LABELS[idx]}: ${formatMoney(amt)}` : ''
-          )
-          .filter(Boolean);
+          ),
+          ...Object.entries(customMap).map(([lbl, amt]) =>
+            amt > 0 ? `${lbl}: ${formatMoney(amt)}` : ''
+          ),
+        ].filter(Boolean);
         return {
           label: emp.fullName,
           detail:
@@ -540,6 +590,75 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sticky Top Employee Search Bar (Always pinned at very top of Salary Tiers page) */}
+      <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <label htmlFor="tier-emp-search" className="sr-only">
+              جستجو در مقدار حقوق کارمندان (نام، نام خانوادگی یا کد پرسنلی)
+            </label>
+            <Search
+              className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="tier-emp-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجو بر اساس نام، نام خانوادگی یا کد پرسنلی..."
+              className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="پاک کردن جستجوی جدول حقوق"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="فیلتر وضعیت جدول حقوق"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+          >
+            <option value="all">همه وضعیت‌ها</option>
+            <option value="active">فقط فعال</option>
+            <option value="inactive">فقط غیرفعال</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+          <span>
+            نمایش{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(displayedTierEmployees.length)}
+            </strong>{' '}
+            از{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(employees.length)}
+            </strong>{' '}
+            کارمند
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
+            >
+              پاک کردن فیلترها
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Compact Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
@@ -588,7 +707,7 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
       {/* Dedicated Excel Import & Export Guide + Action Bar */}
       <CollapsibleCard
         title="ورود و خروجی اکسل جدول ۸ ردیف سازمانی"
-        subtitle="فایل اکسل جدولی راست‌چین (.xlsx) یا ۳ ستونه را خروجی بگیرید، در اکسل تکمیل یا ویرایش کنید و دقیقاً همان فایل را به سیستم وارد نمایید."
+        subtitle="فایل اکسل «ردیف | نام و نام خانوادگی | مبلغ | محل خدمت» یا جدولی راست‌چین را خروجی بگیرید، در اکسل تکمیل کنید و وارد سیستم نمایید."
         defaultOpen={true}
         resizable={false}
         headerActions={
@@ -608,27 +727,22 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
             />
             <button
               type="button"
-              disabled={!canEnterSalaryTiers || periodManualPaymentCount === 0}
-              onClick={handleExtractFromManualPayments}
-              title="همگام‌سازی مجدد مبالغ، محل خدمت و جزئیات ثبت‌شده از پرداخت حقوق دستی ۲ برای این دوره"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                همگام‌سازی از پرداخت حقوق دستی ۲
-                {periodManualPaymentCount > 0
-                  ? ` (${toPersianDigits(periodManualPaymentCount)} سند)`
-                  : ''}
-              </span>
-            </button>
-            <button
-              type="button"
               disabled={!canEnterSalaryTiers || employees.length === 0}
               onClick={() => excelImportRef.current?.click()}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               <span>ورود از اکسل (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              disabled={employees.length === 0}
+              onClick={handleExportNameAmountUnitXlsx}
+              title="خروجی اکسل ۴ ستونه: ردیف | نام و نام خانوادگی | مبلغ | محل خدمت"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>خروجی اکسل (نام، مبلغ، محل خدمت)</span>
             </button>
             <button
               type="button"
@@ -650,6 +764,21 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
             </button>
             <button
               type="button"
+              disabled={!canEnterSalaryTiers || periodManualPaymentCount === 0}
+              onClick={handleExtractFromManualPayments}
+              title="همگام‌سازی مجدد مبالغ، محل خدمت و جزئیات ثبت‌شده از پرداخت حقوق دستی ۲ برای این دوره"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                همگام‌سازی از پرداخت حقوق دستی ۲
+                {periodManualPaymentCount > 0
+                  ? ` (${toPersianDigits(periodManualPaymentCount)} سند)`
+                  : ''}
+              </span>
+            </button>
+            <button
+              type="button"
               disabled={!canEnterSalaryTiers || !hasManualSalaryChanges}
               onClick={handleSaveAllManualSalaries}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
@@ -664,10 +793,10 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
           <div className="bg-white border border-slate-200 rounded-md p-3 space-y-1">
             <div className="font-semibold text-slate-900 flex items-center gap-1.5">
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" aria-hidden="true" />
-              <span>خروجی اکسل راست‌چین (جدول ۸ ردیفه و ۳ ستونه)</span>
+              <span>خروجی اکسل راست‌چین (نام/مبلغ/محل خدمت و ۸ ردیفه)</span>
             </div>
             <p className="text-slate-600 leading-5">
-              با زدن «خروجی اکسل جدولی راست‌چین»، کل جدول شامل کد پرسنلی، نام کارمند و هر ۸ ردیف سازمانی (تولید صدا، تامین پخش صدا، تعمیر و پخش سیما، تولید سیما جیم، متمرکز و پاداش، تولید سیمادار، خبر و فضای مجازی) با چیدمان راست‌به‌چپ تولید می‌شود.
+              با زدن «خروجی اکسل (نام، مبلغ، محل خدمت)» یا «خروجی اکسل جدولی راست‌چین»، اطلاعات کارمندان با چیدمان راست‌به‌چپ تولید می‌شود تا اسامی و مبالغ را دقیقاً تنظیم و بازگردانی کنید.
             </p>
           </div>
           <div className="bg-white border border-slate-200 rounded-md p-3 space-y-1">
@@ -676,7 +805,7 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
               <span>ورود مجدد فایل اکسل به سیستم (.xlsx / .csv)</span>
             </div>
             <p className="text-slate-600 leading-5">
-              همان فایل خروجی یا فایل ۳ ستونه را پس از تغییر مبالغ از طریق دکمه «ورود از اکسل (.xlsx)» انتخاب کنید تا مبالغ جدید به صورت خودکار برای تک‌تک کارمندان بارگذاری و در محاسبات فیش و گزارش‌ها اعمال شود.
+              در ورود از اکسل، نام‌های به‌هم‌چسبیده با اسامی کارمندان تطبیق داده می‌شوند، کلمات ریال/تومان از مبلغ حذف می‌گردند و پیش از ثبت اعداد، اشکالات و خلاصه جهت تایید به شما نمایش داده می‌شود.
             </p>
           </div>
         </div>
@@ -711,8 +840,8 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
         resizable={true}
         defaultSize="lg"
       >
-        {/* Filter & Search Row */}
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 space-y-3">
+        {/* Department & Contract Filter Row */}
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60">
           <ContractDepartmentChecklist
             departments={departments}
             selectedDepartments={selectedDepartments}
@@ -721,74 +850,6 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
             onChangeContracts={setSelectedContracts}
             idPrefix="tiers"
           />
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[220px] max-w-md">
-                <label htmlFor="tier-emp-search" className="sr-only">
-                  جستجو در مقدار حقوق کارمندان (نام، نام خانوادگی یا کد پرسنلی)
-                </label>
-                <Search
-                  className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="tier-emp-search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="جستجو بر اساس نام، نام خانوادگی یا کد پرسنلی..."
-                  className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="پاک کردن جستجوی جدول حقوق"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <select
-                aria-label="فیلتر وضعیت جدول حقوق"
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
-              >
-                <option value="all">همه وضعیت‌ها</option>
-                <option value="active">فقط فعال</option>
-                <option value="inactive">فقط غیرفعال</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-slate-600">
-              <span>
-                نمایش{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(displayedTierEmployees.length)}
-                </strong>{' '}
-                از{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(employees.length)}
-                </strong>{' '}
-                کارمند
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
-                >
-                  پاک کردن فیلترها
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
         {displayedTierEmployees.length === 0 ? (
@@ -1190,11 +1251,11 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
 
       <ExcelImportConfirmModal
         isOpen={Boolean(pendingTierImport)}
-        title="تایید ورود اطلاعات حقوق ۸ ردیف سازمانی از اکسل"
+        title="تایید و بررسی فایل اکسل پیش از ورود به جدول حقوق"
         fileName={pendingTierImport?.fileName ?? ''}
         formatLabel={
           pendingTierImport?.result.formatDetected === 'table-8-tiers'
-            ? 'جدول ۸ ردیفه'
+            ? 'جدول حقوق دستی / ۸ ردیفه'
             : '۳ ستونه'
         }
         peopleCount={pendingTierImport?.result.matchedEmployeeCount ?? 0}
@@ -1205,6 +1266,7 @@ export const SalaryTiersPage: React.FC<SalaryTiersPageProps> = ({
         amountLabel="جمع کل مبالغ واردشده"
         currency={currency}
         previewRows={pendingTierImport?.previewRows ?? []}
+        issues={pendingTierImport?.result.issues ?? []}
         onConfirm={handleConfirmTierImport}
         onCancel={() => setPendingTierImport(null)}
       />

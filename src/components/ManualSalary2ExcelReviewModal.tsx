@@ -21,7 +21,7 @@ import {
   toPersianDigits,
 } from '../utils/payroll';
 import {
-  downloadManualSalaryDefaultImportXlsx,
+  downloadManualSalaryNameAmountUnitXlsx,
   type ManualSalaryDefaultImportRow,
 } from '../utils/xlsxExport';
 import type {
@@ -322,7 +322,7 @@ export const ManualSalary2ExcelReviewModal: React.FC<
       }
     }
     const cleanBase = fileName.replace(/\.(xlsx|xls|csv|tsv|txt)$/i, '');
-    downloadManualSalaryDefaultImportXlsx(
+    downloadManualSalaryNameAmountUnitXlsx(
       exportRows,
       `${cleanBase}-repaired-${periodKey}.xlsx`
     );
@@ -391,6 +391,48 @@ export const ManualSalary2ExcelReviewModal: React.FC<
 
         {/* Summary Strip */}
         <div className="px-5 pt-4 pb-3 border-b border-slate-200 bg-slate-50/70 space-y-3">
+          {/* Pre-Import Confirmation Question Banner */}
+          <div
+            role="status"
+            className={`rounded-lg border px-3.5 py-2.5 text-xs leading-5 flex items-start gap-2.5 ${
+              unresolvedErrorCount > 0 || warningCount > 0
+                ? 'bg-amber-50 border-amber-300 text-amber-950'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+            }`}
+          >
+            {unresolvedErrorCount > 0 || warningCount > 0 ? (
+              <AlertTriangle
+                className="w-4 h-4 text-amber-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            ) : (
+              <CheckCircle2
+                className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+            )}
+            <div className="space-y-0.5">
+              <div className="font-bold">
+                {unresolvedErrorCount > 0 || warningCount > 0
+                  ? 'بررسی پیش از ورود اعداد به جدول: آیا اطلاعات و اشکالات فایل اکسل مورد تایید است؟'
+                  : 'بررسی فایل اکسل انجام شد و اشکالی یافت نشد — آیا مبالغ زیر وارد جدول پرداخت حقوق شود؟'}
+              </div>
+              <p className="text-[11px] opacity-90">
+                {unresolvedErrorCount > 0 || warningCount > 0
+                  ? `پیش از ورود مبالغ به سیستم، ${toPersianDigits(
+                      unresolvedErrorCount
+                    )} خطای نیازمند اصلاح و ${toPersianDigits(
+                      warningCount
+                    )} هشدار/مغایرت شناسایی شده در پایین نمایش داده شده است. پس از بررسی یا اصلاح، دکمه «تایید و ورود اطلاعات» را بزنید.`
+                  : `تعداد ${toPersianDigits(
+                      combinedRows.length
+                    )} کارمند با جمع کل ${formatMoney(
+                      combinedTotalAmount
+                    )} ${currency} آماده ورود است. در صورت صحت ارقام، دکمه «تایید و ورود اطلاعات» را بزنید.`}
+              </p>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
             <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -938,9 +980,9 @@ export const ManualSalary2ExcelReviewModal: React.FC<
                       <tr className="bg-slate-50/70 border-b border-slate-200 text-[11px] text-slate-500">
                         <th className="py-2 px-3 w-12">ردیف</th>
                         <th className="py-2 px-3">نام و نام خانوادگی</th>
-                        <th className="py-2 px-3">حوزه</th>
+                        <th className="py-2 px-3">محل خدمت / حوزه</th>
                         <th className="py-2 px-3">نوع پرداخت</th>
-                        <th className="py-2 px-3">جمع کل ({currency})</th>
+                        <th className="py-2 px-3">مبلغ ({currency})</th>
                         <th className="py-2 px-3 text-center">وضعیت</th>
                       </tr>
                     </thead>

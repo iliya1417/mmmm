@@ -1354,395 +1354,87 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
         <option value="شعبه غرب تهران" />
       </datalist>
 
-      {/* Compact Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
-          <p className="text-xs text-slate-500 font-medium">تعداد کل پرسنل</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
-            {toPersianDigits(employees.length)}{' '}
-            <span className="text-xs font-normal text-slate-500">
-              ({toPersianDigits(activeCount)} فعال)
-            </span>
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
-          <p className="text-xs text-slate-500 font-medium">واحدهای خدمتی فعال</p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
-            {toPersianDigits(departments.length)}{' '}
-            <span className="text-xs font-normal text-slate-500">واحد سازمانی</span>
-          </p>
-        </div>
-        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
-          <p className="text-xs text-slate-500 font-medium">
-            ترکیب قرارداد پرسنل فعال
-          </p>
-          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
-            {toPersianDigits(officialActiveCount)}{' '}
-            <span className="text-xs font-normal text-slate-500">رسمی/بازنشسته</span>
-            <span className="mx-1.5 text-slate-300 text-base">/</span>
-            {toPersianDigits(contractActiveCount)}{' '}
-            <span className="text-xs font-normal text-slate-500">قراردادی</span>
-          </p>
-        </div>
-      </div>
-
-      {/* Side-by-Side Excel Import & Export Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="px-4 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  aria-expanded={isCustomExportOpen}
-                  onClick={() => setIsCustomExportOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    isCustomExportOpen
-                      ? 'bg-indigo-700 text-white border-indigo-700 hover:bg-indigo-800'
-                      : 'bg-indigo-50 text-indigo-900 border-indigo-200 hover:bg-indigo-100'
-                  }`}
-                >
-                  <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-                  <span>گزارش‌ساز اکسل انتخابی</span>
-                </button>
-                <input
-                  ref={employeesExcelInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv,.tsv,.txt"
-                  onChange={handleImportEmployeesExcel}
-                  className="hidden"
-                  aria-label="فایل اکسل ورود مشخصات کارمندان"
-                />
-                <button
-                  type="button"
-                  disabled={!canManageEmployees}
-                  onClick={() => employeesExcelInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  <span>ورود / به‌روزرسانی هوشمند از اکسل (.xlsx)</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={employees.length === 0}
-                  onClick={handleExportEmployeesExcel}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
-                  <span>خروجی اکسل کارمندان (.xlsx)</span>
-                </button>
-                {isAdmin && onDeleteAllEmployees && (
-                  <button
-                    type="button"
-                    disabled={employees.length === 0}
-                    onClick={() => setShowDeleteAllModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-                    title="حذف کلی تمام کارمندان و سوابق مرتبط (ویژه مدیر سیستم)"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                    <span>حذف کلی کارمندان</span>
-                  </button>
-                )}
-              </div>
-              <span className="text-[11px] text-slate-500 leading-5">
-                فایل خروجی شامل «نوع بانک» و «شماره حساب» است و هر فایل جدید یا ویرایش‌شده بدون تغییر ساختار ستون‌ها مستقیماً پرسنل موجود را به‌روزرسانی می‌کند (با تایید پیش از ثبت).
-              </span>
-            </div>
-
-            {isCustomExportOpen && (
-              <div
-                id="employee-custom-export-panel"
-                className="border-t border-indigo-200 bg-indigo-50/40 p-4 space-y-4"
+      {/* Sticky Top Employee Search Bar (Always pinned at top so all search results remain immediately visible) */}
+      <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative flex-1 min-w-[240px] max-w-xl">
+            <label htmlFor="emp-search" className="sr-only">
+              جستجوی متنی (نام، نام خانوادگی یا کد پرسنلی)
+            </label>
+            <Search
+              className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="emp-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجوی نام، نام خانوادگی یا کد پرسنلی کارمند (مثلاً کریمی یا ۱۰۰۲)..."
+              className="w-full pr-9 pl-8 py-2 text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="پاک کردن جستجو"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-bold text-indigo-950">
-                      انتخاب آیتم‌های دلخواه برای خروجی اکسل مدیریت کارمندان
-                    </h3>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
-                      هر ستونی که نیاز دارید تیک بزنید، ترتیب ستون‌ها را تنظیم کنید و مستقیماً فایل اکسل دریافت کنید ({toPersianDigits(customExportKeys.length)} آیتم انتخاب شده).
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setCustomExportKeys([...EMPLOYEE_INPUT_EXPORT_FIELD_KEYS])}
-                      className="px-2.5 py-1 text-[11px] font-medium bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-300 rounded transition-colors"
-                    >
-                      قالب ۱۲ ستون (با نوع بانک و حساب)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCustomExportKeys([
-                          'personnelCode',
-                          'firstName',
-                          'lastName',
-                          'fatherName',
-                          'gender',
-                          'birthDate',
-                          'birthPlace',
-                          'nationalId',
-                        ])
-                      }
-                      className="px-2.5 py-1 text-[11px] font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
-                    >
-                      مشخصات هویتی
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCustomExportKeys([
-                          'personnelCode',
-                          'firstName',
-                          'lastName',
-                          'mobileNumber',
-                          'homePhone',
-                          'workPhone',
-                          'bankName',
-                          'bankAccount',
-                          'workLocation',
-                          'serviceProvince',
-                          'address',
-                        ])
-                      }
-                      className="px-2.5 py-1 text-[11px] font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
-                    >
-                      تماس، بانک، حساب و محل خدمت
-                    </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCustomExportKeys([...EMPLOYEE_ALL_CUSTOM_EXPORT_FIELD_KEYS])
-                  }
-                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-indigo-800 hover:bg-indigo-100 border border-indigo-200 rounded transition-colors"
-                >
-                  انتخاب همه (
-                  {toPersianDigits(EMPLOYEE_ALL_CUSTOM_EXPORT_FIELD_KEYS.length)})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCustomExportKeys([])}
-                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
-                >
-                  پاک کردن
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-              {(['input', 'identity', 'contact', 'salary'] as EmployeeExportCategory[]).map(
-                (cat) => {
-                  const fieldsInCat = EMPLOYEE_EXPORT_FIELD_DEFS.filter(
-                    (f) => f.category === cat
-                  );
-                  return (
-                    <div
-                      key={cat}
-                      className="bg-white border border-slate-200 rounded-md p-3 space-y-2"
-                    >
-                      <div className="text-[11px] font-bold text-slate-800 pb-1 border-b border-slate-100">
-                        {EMPLOYEE_EXPORT_CATEGORY_LABELS[cat]}
-                      </div>
-                      <div className="space-y-1.5">
-                        {fieldsInCat.map((field) => {
-                          const checked = customExportKeys.includes(field.key);
-                          return (
-                            <label
-                              key={field.key}
-                              className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none hover:text-slate-950"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => handleToggleCustomExportKey(field.key)}
-                                className="w-3.5 h-3.5 accent-indigo-700 rounded"
-                              />
-                              <span>{field.header}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                }
-              )}
-            </div>
-
-            {customExportKeys.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
-                <div className="text-[11px] font-semibold text-slate-700">
-                  ترتیب ستون‌های خروجی ({toPersianDigits(customExportKeys.length)} ستون):
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {customExportKeys.map((key, idx) => {
-                    const def = EMPLOYEE_EXPORT_FIELD_MAP[key];
-                    if (!def) return null;
-                    return (
-                      <div
-                        key={key}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-md"
-                      >
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => handleMoveCustomExportKey(key, -1)}
-                          aria-label={`جابجایی ${def.header} به راست`}
-                          className="p-0.5 text-indigo-700 hover:text-indigo-950 disabled:opacity-30"
-                        >
-                          <ChevronRight className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                        <span className="font-mono-num text-[10px] text-indigo-700">
-                          {toPersianDigits(idx + 1)}.
-                        </span>
-                        <span className="font-medium">{def.header}</span>
-                        <button
-                          type="button"
-                          disabled={idx === customExportKeys.length - 1}
-                          onClick={() => handleMoveCustomExportKey(key, 1)}
-                          aria-label={`جابجایی ${def.header} به چپ`}
-                          className="p-0.5 text-indigo-700 hover:text-indigo-950 disabled:opacity-30"
-                        >
-                          <ChevronLeft className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCustomExportKey(key)}
-                          aria-label={`حذف ${def.header}`}
-                          className="p-0.5 text-rose-600 hover:text-rose-900"
-                        >
-                          <X className="w-3 h-3" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={customExportIncludeRowIndex}
-                    onChange={(e) => setCustomExportIncludeRowIndex(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
-                  />
-                  <span>افزودن ستون ردیف</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={customExportIncludeInactive}
-                    onChange={(e) => setCustomExportIncludeInactive(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
-                  />
-                  <span>شامل کارمندان غیرفعال</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={customExportOnlyFiltered}
-                    onChange={(e) => setCustomExportOnlyFiltered(e.target.checked)}
-                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
-                  />
-                  <span>فقط نتیجه فیلتر فعلی</span>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  ref={customReportExcelInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.csv,.tsv,.txt"
-                  onChange={handleImportCustomReportExcel}
-                  className="hidden"
-                  aria-label="ورود فایل اکسل بر اساس ستون‌های گزارش‌ساز انتخابی"
-                />
-                <button
-                  type="button"
-                  disabled={!canManageEmployees || customExportKeys.length === 0}
-                  onClick={() => customReportExcelInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-300 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-                  title="فایل اکسل را فقط بر اساس ستون‌های تیک‌خورده همین گزارش‌ساز به پرونده کارمندان وارد و به‌روزرسانی می‌کند"
-                >
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    ورود اکسل بر اساس ستون‌های انتخابی ({toPersianDigits(customExportKeys.length)} ستون)
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    customExportKeys.length === 0 ||
-                    customExportSourceEmployees.length === 0
-                  }
-                  onClick={handleExportCustomExcel}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Download className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    خروجی اکسل آیتم‌های انتخابی ({toPersianDigits(customExportSourceEmployees.length)} نفر)
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {customExportKeys.length > 0 && (
-              <div className="px-3 py-2 text-[11px] text-indigo-900 bg-indigo-50/70 border border-indigo-200 rounded-md leading-5">
-                <strong>ورود هوشمند گزارش‌ساز انتخابی:</strong> هنگام زدن دکمه «ورود اکسل بر اساس ستون‌های انتخابی»، سیستم ردیف‌ها را با هر شناسه موجود در فایل (شماره کارمندی، کد ملی، شماره بیمه، شماره حساب یا نام) تطبیق می‌دهد و <strong>فقط ستون‌های تیک‌خورده بالا</strong> را با تایید شما روی پرونده کارمندان اعمال می‌کند.
-              </div>
-            )}
-
-            {customExportKeys.length > 0 && customExportSourceEmployees.length > 0 && (
-              <div className="bg-white border border-slate-200 rounded-md overflow-x-auto">
-                <div className="px-3 py-1.5 text-[11px] font-medium text-slate-500 border-b border-slate-100 bg-slate-50">
-                  پیش‌نمایش ستون‌های انتخابی (حداکثر ۳ ردیف اول)
-                </div>
-                <table className="w-full text-right border-collapse text-[11px]">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-600">
-                      {customExportIncludeRowIndex && (
-                        <th className="py-1.5 px-2.5 whitespace-nowrap">ردیف</th>
-                      )}
-                      {customExportKeys.map((key) => (
-                        <th key={key} className="py-1.5 px-2.5 whitespace-nowrap">
-                          {EMPLOYEE_EXPORT_FIELD_MAP[key]?.header ?? key}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {customExportSourceEmployees.slice(0, 3).map((emp, rowIdx) => (
-                      <tr key={emp.id}>
-                        {customExportIncludeRowIndex && (
-                          <td className="py-1.5 px-2.5 font-mono-num tabular-nums text-slate-500">
-                            {toPersianDigits(rowIdx + 1)}
-                          </td>
-                        )}
-                        {customExportKeys.map((key) => {
-                          const def = EMPLOYEE_EXPORT_FIELD_MAP[key];
-                          const rawVal = def ? def.getValue(emp, customExportCtx) : '';
-                          return (
-                            <td
-                              key={key}
-                              className="py-1.5 px-2.5 whitespace-nowrap text-slate-800 font-mono-num"
-                            >
-                              {typeof rawVal === 'number'
-                                ? formatMoney(rawVal)
-                                : rawVal !== ''
-                                  ? String(rawVal)
-                                  : '—'}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             )}
           </div>
-        )}
+
+          <div
+            className="flex items-center gap-1 p-1 bg-slate-100 rounded-md shrink-0"
+            role="group"
+            aria-label="فیلتر وضعیت پرسنل"
+          >
+            {(
+              [
+                { key: 'all', label: 'همه' },
+                { key: 'active', label: 'فعال' },
+                { key: 'inactive', label: 'غیرفعال' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setStatusFilter(item.key)}
+                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                  statusFilter === item.key
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+          <span>
+            نمایش{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(filteredEmployees.length)}
+            </strong>{' '}
+            از{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(employees.length)}
+            </strong>{' '}
+            کارمند
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
+            >
+              بازنشانی فیلترها
+            </button>
+          )}
+        </div>
       </div>
 
       {excelImportStatus && (
@@ -1770,7 +1462,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
       <CollapsibleCard
         id="employees-list-card"
         accent="teal"
-        title="۱. جستجو و فهرست کارمندان"
+        title="۱. فهرست کارمندان"
         subtitle={`نمایش ${toPersianDigits(filteredEmployees.length)} از ${toPersianDigits(
           employees.length
         )} کارمند · با کلیک بر روی هر ردیف، مشخصات تکمیلی آن در کادر دوم نمایش داده می‌شود`}
@@ -1783,7 +1475,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
         defaultOpen={true}
         resizable={false}
       >
-        <div className="p-4 border-b border-slate-200 flex flex-col gap-3 bg-white">
+        <div className="p-3.5 border-b border-slate-200 bg-white">
           <ContractDepartmentChecklist
             departments={departments}
             selectedDepartments={selectedDepartments}
@@ -1792,78 +1484,6 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
             onChangeContracts={setSelectedContracts}
             idPrefix="emp-list"
           />
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="flex items-center gap-1 p-1 bg-slate-100 rounded-md"
-              role="group"
-              aria-label="فیلتر وضعیت پرسنل"
-            >
-              {(
-                [
-                  { key: 'all', label: 'همه' },
-                  { key: 'active', label: 'فعال' },
-                  { key: 'inactive', label: 'غیرفعال' },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setStatusFilter(item.key)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
-                    statusFilter === item.key
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="text-[11px] font-medium text-teal-700 hover:text-teal-900 hover:underline whitespace-nowrap"
-              >
-                بازنشانی فیلترها
-              </button>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="emp-search"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
-            >
-              جستجوی متنی (نام، نام خانوادگی یا کد پرسنلی)
-            </label>
-            <div className="relative max-w-xl">
-              <Search
-                className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                id="emp-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="نام، نام خانوادگی یا کد پرسنلی را وارد کنید (مثلاً کریمی یا ۱۰۰۲)..."
-                className="w-full pr-9 pl-8 py-2 text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="پاک کردن جستجو"
-                  className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
         {filteredEmployees.length === 0 ? (
@@ -2131,6 +1751,397 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({
           </div>
         )}
       </CollapsibleCard>
+
+      {/* Compact Summary Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
+          <p className="text-xs text-slate-500 font-medium">تعداد کل پرسنل</p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
+            {toPersianDigits(employees.length)}{' '}
+            <span className="text-xs font-normal text-slate-500">
+              ({toPersianDigits(activeCount)} فعال)
+            </span>
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
+          <p className="text-xs text-slate-500 font-medium">واحدهای خدمتی فعال</p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
+            {toPersianDigits(departments.length)}{' '}
+            <span className="text-xs font-normal text-slate-500">واحد سازمانی</span>
+          </p>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
+          <p className="text-xs text-slate-500 font-medium">
+            ترکیب قرارداد پرسنل فعال
+          </p>
+          <p className="mt-1.5 text-2xl font-semibold text-slate-900 font-mono-num tabular-nums">
+            {toPersianDigits(officialActiveCount)}{' '}
+            <span className="text-xs font-normal text-slate-500">رسمی/بازنشسته</span>
+            <span className="mx-1.5 text-slate-300 text-base">/</span>
+            {toPersianDigits(contractActiveCount)}{' '}
+            <span className="text-xs font-normal text-slate-500">قراردادی</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Side-by-Side Excel Import & Export Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="px-4 py-3.5 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              aria-expanded={isCustomExportOpen}
+              onClick={() => setIsCustomExportOpen((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                isCustomExportOpen
+                  ? 'bg-indigo-700 text-white border-indigo-700 hover:bg-indigo-800'
+                  : 'bg-indigo-50 text-indigo-900 border-indigo-200 hover:bg-indigo-100'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              <span>گزارش‌ساز اکسل انتخابی</span>
+            </button>
+            <input
+              ref={employeesExcelInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv,.tsv,.txt"
+              onChange={handleImportEmployeesExcel}
+              className="hidden"
+              aria-label="فایل اکسل ورود مشخصات کارمندان"
+            />
+            <button
+              type="button"
+              disabled={!canManageEmployees}
+              onClick={() => employeesExcelInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-200 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              <span>ورود / به‌روزرسانی هوشمند از اکسل (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              disabled={employees.length === 0}
+              onClick={handleExportEmployeesExcel}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-4 h-4" aria-hidden="true" />
+              <span>خروجی اکسل کارمندان (.xlsx)</span>
+            </button>
+            {isAdmin && onDeleteAllEmployees && (
+              <button
+                type="button"
+                disabled={employees.length === 0}
+                onClick={() => setShowDeleteAllModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+                title="حذف کلی تمام کارمندان و سوابق مرتبط (ویژه مدیر سیستم)"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>حذف کلی کارمندان</span>
+              </button>
+            )}
+          </div>
+          <span className="text-[11px] text-slate-500 leading-5">
+            فایل خروجی شامل «نوع بانک» و «شماره حساب» است و هر فایل جدید یا ویرایش‌شده بدون تغییر ساختار ستون‌ها مستقیماً پرسنل موجود را به‌روزرسانی می‌کند (با تایید پیش از ثبت).
+          </span>
+        </div>
+
+        {isCustomExportOpen && (
+          <div
+            id="employee-custom-export-panel"
+            className="border-t border-indigo-200 bg-indigo-50/40 p-4 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-bold text-indigo-950">
+                  انتخاب آیتم‌های دلخواه برای خروجی اکسل مدیریت کارمندان
+                </h3>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  هر ستونی که نیاز دارید تیک بزنید، ترتیب ستون‌ها را تنظیم کنید و مستقیماً فایل اکسل دریافت کنید ({toPersianDigits(customExportKeys.length)} آیتم انتخاب شده).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCustomExportKeys([...EMPLOYEE_INPUT_EXPORT_FIELD_KEYS])}
+                  className="px-2.5 py-1 text-[11px] font-medium bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-300 rounded transition-colors"
+                >
+                  قالب ۱۲ ستون (با نوع بانک و حساب)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomExportKeys([
+                      'personnelCode',
+                      'firstName',
+                      'lastName',
+                      'fatherName',
+                      'gender',
+                      'birthDate',
+                      'birthPlace',
+                      'nationalId',
+                    ])
+                  }
+                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
+                >
+                  مشخصات هویتی
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomExportKeys([
+                      'personnelCode',
+                      'firstName',
+                      'lastName',
+                      'mobileNumber',
+                      'homePhone',
+                      'workPhone',
+                      'bankName',
+                      'bankAccount',
+                      'workLocation',
+                      'serviceProvince',
+                      'address',
+                    ])
+                  }
+                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 rounded transition-colors"
+                >
+                  تماس، بانک، حساب و محل خدمت
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCustomExportKeys([...EMPLOYEE_ALL_CUSTOM_EXPORT_FIELD_KEYS])
+                  }
+                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-indigo-800 hover:bg-indigo-100 border border-indigo-200 rounded transition-colors"
+                >
+                  انتخاب همه (
+                  {toPersianDigits(EMPLOYEE_ALL_CUSTOM_EXPORT_FIELD_KEYS.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomExportKeys([])}
+                  className="px-2.5 py-1 text-[11px] font-medium bg-white text-rose-700 hover:bg-rose-50 border border-rose-200 rounded transition-colors"
+                >
+                  پاک کردن
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+              {(['input', 'identity', 'contact', 'salary'] as EmployeeExportCategory[]).map(
+                (cat) => {
+                  const fieldsInCat = EMPLOYEE_EXPORT_FIELD_DEFS.filter(
+                    (f) => f.category === cat
+                  );
+                  return (
+                    <div
+                      key={cat}
+                      className="bg-white border border-slate-200 rounded-md p-3 space-y-2"
+                    >
+                      <div className="text-[11px] font-bold text-slate-800 pb-1 border-b border-slate-100">
+                        {EMPLOYEE_EXPORT_CATEGORY_LABELS[cat]}
+                      </div>
+                      <div className="space-y-1.5">
+                        {fieldsInCat.map((field) => {
+                          const checked = customExportKeys.includes(field.key);
+                          return (
+                            <label
+                              key={field.key}
+                              className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none hover:text-slate-950"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => handleToggleCustomExportKey(field.key)}
+                                className="w-3.5 h-3.5 accent-indigo-700 rounded"
+                              />
+                              <span>{field.header}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+              )}
+            </div>
+
+            {customExportKeys.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-md p-3 space-y-2.5">
+                <div className="text-[11px] font-semibold text-slate-700">
+                  ترتیب ستون‌های خروجی ({toPersianDigits(customExportKeys.length)} ستون):
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {customExportKeys.map((key, idx) => {
+                    const def = EMPLOYEE_EXPORT_FIELD_MAP[key];
+                    if (!def) return null;
+                    return (
+                      <div
+                        key={key}
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-indigo-50 text-indigo-950 border border-indigo-200 rounded-md"
+                      >
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveCustomExportKey(key, -1)}
+                          aria-label={`جابجایی ${def.header} به راست`}
+                          className="p-0.5 text-indigo-700 hover:text-indigo-950 disabled:opacity-30"
+                        >
+                          <ChevronRight className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <span className="font-mono-num text-[10px] text-indigo-700">
+                          {toPersianDigits(idx + 1)}.
+                        </span>
+                        <span className="font-medium">{def.header}</span>
+                        <button
+                          type="button"
+                          disabled={idx === customExportKeys.length - 1}
+                          onClick={() => handleMoveCustomExportKey(key, 1)}
+                          aria-label={`جابجایی ${def.header} به چپ`}
+                          className="p-0.5 text-indigo-700 hover:text-indigo-950 disabled:opacity-30"
+                        >
+                          <ChevronLeft className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCustomExportKey(key)}
+                          aria-label={`حذف ${def.header}`}
+                          className="p-0.5 text-rose-600 hover:text-rose-900"
+                        >
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={customExportIncludeRowIndex}
+                    onChange={(e) => setCustomExportIncludeRowIndex(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
+                  />
+                  <span>افزودن ستون ردیف</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={customExportIncludeInactive}
+                    onChange={(e) => setCustomExportIncludeInactive(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
+                  />
+                  <span>شامل کارمندان غیرفعال</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={customExportOnlyFiltered}
+                    onChange={(e) => setCustomExportOnlyFiltered(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-indigo-700 rounded"
+                  />
+                  <span>فقط نتیجه فیلتر فعلی</span>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={customReportExcelInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv,.tsv,.txt"
+                  onChange={handleImportCustomReportExcel}
+                  className="hidden"
+                  aria-label="ورود فایل اکسل بر اساس ستون‌های گزارش‌ساز انتخابی"
+                />
+                <button
+                  type="button"
+                  disabled={!canManageEmployees || customExportKeys.length === 0}
+                  onClick={() => customReportExcelInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-950 bg-teal-50 hover:bg-teal-100 border border-teal-300 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+                  title="فایل اکسل را فقط بر اساس ستون‌های تیک‌خورده همین گزارش‌ساز به پرونده کارمندان وارد و به‌روزرسانی می‌کند"
+                >
+                  <Upload className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    ورود اکسل بر اساس ستون‌های انتخابی ({toPersianDigits(customExportKeys.length)} ستون)
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    customExportKeys.length === 0 ||
+                    customExportSourceEmployees.length === 0
+                  }
+                  onClick={handleExportCustomExcel}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-700 hover:bg-indigo-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                  <span>
+                    خروجی اکسل آیتم‌های انتخابی ({toPersianDigits(customExportSourceEmployees.length)} نفر)
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {customExportKeys.length > 0 && (
+              <div className="px-3 py-2 text-[11px] text-indigo-900 bg-indigo-50/70 border border-indigo-200 rounded-md leading-5">
+                <strong>ورود هوشمند گزارش‌ساز انتخابی:</strong> هنگام زدن دکمه «ورود اکسل بر اساس ستون‌های انتخابی»، سیستم ردیف‌ها را با هر شناسه موجود در فایل (شماره کارمندی، کد ملی، شماره بیمه، شماره حساب یا نام) تطبیق می‌دهد و <strong>فقط ستون‌های تیک‌خورده بالا</strong> را با تایید شما روی پرونده کارمندان اعمال می‌کند.
+              </div>
+            )}
+
+            {customExportKeys.length > 0 && customExportSourceEmployees.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-md overflow-x-auto">
+                <div className="px-3 py-1.5 text-[11px] font-medium text-slate-500 border-b border-slate-100 bg-slate-50">
+                  پیش‌نمایش ستون‌های انتخابی (حداکثر ۳ ردیف اول)
+                </div>
+                <table className="w-full text-right border-collapse text-[11px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-slate-50/60 text-slate-600">
+                      {customExportIncludeRowIndex && (
+                        <th className="py-1.5 px-2.5 whitespace-nowrap">ردیف</th>
+                      )}
+                      {customExportKeys.map((key) => (
+                        <th key={key} className="py-1.5 px-2.5 whitespace-nowrap">
+                          {EMPLOYEE_EXPORT_FIELD_MAP[key]?.header ?? key}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {customExportSourceEmployees.slice(0, 3).map((emp, rowIdx) => (
+                      <tr key={emp.id}>
+                        {customExportIncludeRowIndex && (
+                          <td className="py-1.5 px-2.5 font-mono-num tabular-nums text-slate-500">
+                            {toPersianDigits(rowIdx + 1)}
+                          </td>
+                        )}
+                        {customExportKeys.map((key) => {
+                          const def = EMPLOYEE_EXPORT_FIELD_MAP[key];
+                          const rawVal = def ? def.getValue(emp, customExportCtx) : '';
+                          return (
+                            <td
+                              key={key}
+                              className="py-1.5 px-2.5 whitespace-nowrap text-slate-800 font-mono-num"
+                            >
+                              {typeof rawVal === 'number'
+                                ? formatMoney(rawVal)
+                                : rawVal !== ''
+                                  ? String(rawVal)
+                                  : '—'}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* CARD 2 (Indigo): مشخصات تکمیلی، قرارداد، حساب بانکی و سوابق کارمند */}
       <CollapsibleCard

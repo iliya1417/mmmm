@@ -579,15 +579,93 @@ export async function parseSpreadsheetFile(file: File): Promise<string[][]> {
 
 export function parseExcelNumber(raw: string | undefined): number {
   if (!raw) return 0;
-  const trimmed = raw.trim();
-  if (!trimmed || /^[\-—_]+$/.test(trimmed)) return 0;
-  const eng = toEnglishDigits(trimmed)
-    .replace(/تومان|ریال|toman|rial|irr|irt/gi, '')
-    .replace(/[,٬،_\u00a0\u200c\u200e\u200f\ufeff\s]+/g, '')
-    .replace(/٫/g, '.');
-  if (!eng || /^[\-+.]+$/.test(eng)) return 0;
-  const parsed = Number(eng);
-  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+  const trimmed = toEnglishDigits(raw)
+    .replace(/[\u00a0\u061c\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/٫/g, '.')
+    .replace(/[٬،]/g, ',')
+    .trim();
+  if (!trimmed || /^[\-—_.\s+()]+$/.test(trimmed)) return 0;
+
+  // Strip Persian/Arabic/English currency tokens and labels
+  const withoutCurrency = trimmed
+    .replace(/ر\.?\s*ی\.?\s*ا\.?\s*ل/g, ' ')
+    .replace(/تومان|تومن|ریال|toman|tomans|rial|rials|irr|irt/gi, ' ')
+    .trim();
+  if (!withoutCurrency || /^[\-—_.\s+()]+$/.test(withoutCurrency)) return 0;
+
+  // Preserve scientific notation such as 1.5e7 or 1.8E+7
+  const sciCandidate = withoutCurrency.replace(/[,\s]/g, '');
+  if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(sciCandidate)) {
+    const sciVal = Number(sciCandidate);
+    return Number.isFinite(sciVal) ? Math.max(0, Math.round(sciVal)) : 0;
+  }
+
+  // Respect explicitly negative standalone numbers (clamped to 0)
+  if (/^-\s*[\d,.\s/]+$/.test(withoutCurrency)) {
+    return 0;
+  }
+
+  // Collapse dot- or slash-separated thousand groups (e.g. 15.000.000 or 15/000/000)
+  let normalized = withoutCurrency
+    .replace(/\b\d{1,3}(?:\.\d{3})+\b/g, (m) => m.replace(/\./g, ''))
+    .replace(/\b\d{1,3}(?:\/\d{3})+\b/g, (m) => m.replace(/\//g, ''));
+
+  // Merge comma/space/underscore thousand separators inside numeric runs
+  let prev = '';
+  while (prev !== normalized) {
+    prev = normalized;
+    normalized = normalized.replace(/(\d)[,_\s]+(\d)/g, '$1$2');
+  }
+
+  // Extract numeric value, stripping any remaining descriptive words/symbols
+  const cleanDirect = normalized.replace(/[()]/g, '').trim();
+  if (/^[+]?\d+(?:\.\d+)?$/.test(cleanDirect)) {
+    const parsed = Number(cleanDirect);
+    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+  }
+
+  const numberMatches = normalized.match(/\d+(?:\.\d+)?/g);
+  if (!numberMatches || numberMatches.length === 0) return 0;
+  if (numberMatches.length === 1) {
+    const parsed = Number(numberMatches[0]);
+    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+  }
+
+  // If multiple numbers appear alongside stray digits (e.g. "ردیف 2 مبلغ 15000000 ریال"), take the primary monetary value
+  let best = 0;
+  for (const token of numberMatches) {
+    const parsed = Number(token);
+    if (Number.isFinite(parsed)) {
+      const rounded = Math.max(0, Math.round(parsed));
+      if (rounded > best) best = rounded;
+    }
+  }
+  return best;
+}
+
+function looksMoneyOrNumberCell(cell: string | undefined): boolean {
+  if (!cell) return false;
+  const eng = toEnglishDigits(cell)
+    .replace(/[\u00a0\u061c\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .trim();
+  if (!eng) return false;
+  // Exclude compound sub-codes such as "1003-1"
+  if (/^\d+(?:-\d+)+$/.test(eng)) return false;
+  const numericVal = parseExcelNumber(eng);
+  if (numericVal <= 0) return false;
+  const stripped = eng
+    .replace(/ر\.?\s*ی\.?\s*ا\.?\s*ل/g, ' ')
+    .replace(
+      /تومان|تومن|ریال|toman|tomans|rial|rials|irr|irt|مبلغ|حقوق|پرداختی|خالص|جمع|کل|واریزی/gi,
+      ' '
+    )
+    .replace(/[\d,٬،٫._/+\-()\s:]+/g, '')
+    .trim();
+  return stripped.length === 0;
 }
 
 function sanitizeCellText(raw: string | undefined): string {
@@ -664,12 +742,21 @@ function parseSalaryModeText(raw: string | undefined): SalaryCalculationMode | n
   return null;
 }
 
+export interface TierImportIssue {
+  rowNumber: number;
+  location: string;
+  rawName: string;
+  rawAmountText: string;
+  reason: string;
+}
+
 export interface TierImportResult {
   updatedEmployees: Employee[];
   matchedEmployeeCount: number;
   skippedRowsCount: number;
   totalAmount?: number;
   formatDetected: 'table-8-tiers' | 'three-column';
+  issues?: TierImportIssue[];
 }
 
 /**
@@ -765,12 +852,25 @@ export function importManualTiersFromRows(
       (firstNameColIdx < 0 && lastNameColIdx < 0 && h === 'نام')
   );
   const amountColIdx = firstRowNorm.findIndex(
-    (h) => h === 'مبلغ' || h.includes('مبلغ حقوق') || h.includes('مبلغ کل')
+    (h) =>
+      h === 'مبلغ' ||
+      h === 'ریال' ||
+      h === 'تومان' ||
+      h === 'تومن' ||
+      h.includes('مبلغ حقوق') ||
+      h.includes('مبلغ کل') ||
+      h.includes('مبلغ') ||
+      h.includes('حق الزحمه') ||
+      h.includes('پرداختی')
   );
   const modeColIdx = firstRowNorm.findIndex((h) => h.includes('روش محاسبه'));
 
   const totalColIdx = firstRowNorm.findIndex(
-    (h) => h.includes('جمع کل') || h === 'مجموع' || h === 'جمع'
+    (h) =>
+      h.includes('جمع کل') ||
+      h === 'مجموع' ||
+      h === 'جمع' ||
+      (h.startsWith('جمع') && !h.includes('تعداد'))
   );
   const contractColIdx = firstRowNorm.findIndex(
     (h) => h.includes('قرارداد')
@@ -817,10 +917,51 @@ export function importManualTiersFromRows(
 
   const unifiedAmountColIdx =
     amountColIdx >= 0 ? amountColIdx : !matchedAnyTierHeader ? totalColIdx : -1;
+  const recognizedTierHeaderCount = [
+    codeColIdx,
+    firstNameColIdx,
+    lastNameColIdx,
+    nameColIdx,
+    amountColIdx,
+    unitColIdx,
+    totalColIdx,
+    modeColIdx,
+    contractColIdx,
+  ].filter((idx) => idx >= 0).length;
+  const firstRowHasMoneyData =
+    recognizedTierHeaderCount < 2 &&
+    rows[headerRowIdx].some(
+      (c) => looksMoneyOrNumberCell(c) && parseExcelNumber(c) >= 1000
+    );
+  const looksNumericCellTier = (cell: string | undefined): boolean => {
+    const cleaned = toEnglishDigits((cell ?? '').trim()).replace(/[,٬،\s]/g, '');
+    return /^\d+$/.test(cleaned);
+  };
+  const getEffectiveLen = (r: ReadonlyArray<string>): number => {
+    let len = r.length;
+    while (len > 0 && !(r[len - 1] ?? '').trim()) {
+      len -= 1;
+    }
+    return len;
+  };
+  const headerlessRow0 = rows[0] ?? [];
+  const headerlessRow0Len = getEffectiveLen(headerlessRow0);
+  const isHeaderlessFourColUnified =
+    !matchedAnyTierHeader &&
+    (firstRowHasMoneyData || recognizedTierHeaderCount === 0) &&
+    headerlessRow0Len >= 3 &&
+    headerlessRow0Len <= 4 &&
+    looksNumericCellTier(headerlessRow0[0]) &&
+    !byCode.has(toEnglishDigits((headerlessRow0[0] ?? '').trim()).toLowerCase()) &&
+    Boolean((headerlessRow0[1] ?? '').trim()) &&
+    !looksMoneyOrNumberCell(headerlessRow0[1]) &&
+    looksMoneyOrNumberCell(headerlessRow0[2]);
+
   const isUnifiedManualAmountSheet =
     !matchedAnyTierHeader &&
-    unifiedAmountColIdx >= 0 &&
-    (firstNameColIdx >= 0 || lastNameColIdx >= 0 || nameColIdx >= 0);
+    ((unifiedAmountColIdx >= 0 &&
+      (firstNameColIdx >= 0 || lastNameColIdx >= 0 || nameColIdx >= 0)) ||
+      isHeaderlessFourColUnified);
   const isTableFormat =
     matchedTierCount >= 3 ||
     (headerRow.length >= 4 &&
@@ -838,23 +979,37 @@ export function importManualTiersFromRows(
     }
   >();
   let skippedRowsCount = 0;
+  const issues: TierImportIssue[] = [];
+  const unifiedLookup = buildEmployeeLookup(employees);
 
   if (isUnifiedManualAmountSheet) {
-    const unifiedLookup = buildEmployeeLookup(employees);
-    for (let r = headerRowIdx + 1; r < rows.length; r += 1) {
+    const startUnifiedRow = isHeaderlessFourColUnified ? 0 : headerRowIdx + 1;
+    const effNameCol = isHeaderlessFourColUnified ? 1 : nameColIdx;
+    const effAmountCol = isHeaderlessFourColUnified ? 2 : unifiedAmountColIdx;
+    const effUnitCol = isHeaderlessFourColUnified ? 3 : unitColIdx;
+    for (let r = startUnifiedRow; r < rows.length; r += 1) {
       const row = rows[r];
       if (!row || row.every((c) => !c.trim())) continue;
       const rawCode =
-        codeColIdx >= 0
+        !isHeaderlessFourColUnified && codeColIdx >= 0
           ? toEnglishDigits((row[codeColIdx] ?? '').trim()).toLowerCase()
           : '';
-      const fn = firstNameColIdx >= 0 ? (row[firstNameColIdx] ?? '').trim() : '';
-      const ln = lastNameColIdx >= 0 ? (row[lastNameColIdx] ?? '').trim() : '';
+      const fn =
+        !isHeaderlessFourColUnified && firstNameColIdx >= 0
+          ? (row[firstNameColIdx] ?? '').trim()
+          : '';
+      const ln =
+        !isHeaderlessFourColUnified && lastNameColIdx >= 0
+          ? (row[lastNameColIdx] ?? '').trim()
+          : '';
       const rawName =
-        firstNameColIdx >= 0 && lastNameColIdx >= 0 && firstNameColIdx !== lastNameColIdx
+        !isHeaderlessFourColUnified &&
+        firstNameColIdx >= 0 &&
+        lastNameColIdx >= 0 &&
+        firstNameColIdx !== lastNameColIdx
           ? `${fn} ${ln}`.trim()
-          : nameColIdx >= 0
-            ? (row[nameColIdx] ?? '').trim()
+          : effNameCol >= 0
+            ? (row[effNameCol] ?? '').trim()
             : ln || fn;
       if (
         rawCode.startsWith('جمع') ||
@@ -863,17 +1018,50 @@ export function importManualTiersFromRows(
       ) {
         continue;
       }
-      const emp =
-        findMatchedEmployee(unifiedLookup, rawCode, '', rawName, ln) ??
-        (fn && ln
-          ? findMatchedEmployee(unifiedLookup, '', '', `${ln} ${fn}`.trim(), fn)
-          : undefined);
-      const amount = parseExcelNumber(row[unifiedAmountColIdx]);
-      if (!emp || amount <= 0) {
+      const evalRes = findEmployeeMatchWithConfidence(
+        employees,
+        unifiedLookup,
+        rawCode,
+        '',
+        rawName,
+        ln,
+        '',
+        fn && ln ? `${ln} ${fn}`.trim() : '',
+        fn
+      );
+      const emp = evalRes.employee;
+      const rawAmountCell = (row[effAmountCol] ?? '').trim();
+      const amount = parseExcelNumber(row[effAmountCol]);
+      const excelRowNum = r + 1;
+      if (!emp) {
         skippedRowsCount += 1;
+        issues.push({
+          rowNumber: excelRowNum,
+          location: `ردیف ${toPersianDigits(excelRowNum)} اکسل`,
+          rawName: rawName || rawCode || 'خالی',
+          rawAmountText: rawAmountCell || 'خالی',
+          reason:
+            evalRes.status === 'close-candidates' && evalRes.candidates.length > 0
+              ? `نام «${rawName}» با چند اسم در سامانه شباهت نزدیک دارد (${evalRes.candidates
+                  .slice(0, 3)
+                  .map((c) => c.fullName)
+                  .join('، ')}).`
+              : `کارمند «${rawName || rawCode || 'خالی'}» در فهرست پرسنل سامانه یافت نشد.`,
+        });
         continue;
       }
-      const rawUnit = unitColIdx >= 0 ? (row[unitColIdx] ?? '').trim() : '';
+      if (amount <= 0) {
+        skippedRowsCount += 1;
+        issues.push({
+          rowNumber: excelRowNum,
+          location: `ردیف ${toPersianDigits(excelRowNum)} اکسل`,
+          rawName: emp.fullName,
+          rawAmountText: rawAmountCell || 'خالی',
+          reason: `مقدار مبلغ برای «${emp.fullName}» صفر، خالی یا نامعتبر است («${rawAmountCell || 'خالی'}»).`,
+        });
+        continue;
+      }
+      const rawUnit = effUnitCol >= 0 ? (row[effUnitCol] ?? '').trim() : '';
       const normUnit = normalizeHeaderText(rawUnit);
       const matchedTierIdx = normUnit
         ? normalizedTierAliasGroups.findIndex((aliases) =>
@@ -918,6 +1106,7 @@ export function importManualTiersFromRows(
       skippedRowsCount,
       totalAmount,
       formatDetected: 'table-8-tiers',
+      issues,
     };
   }
 
@@ -929,10 +1118,11 @@ export function importManualTiersFromRows(
 
     for (let r = startIdx; r < rows.length; r += 1) {
       const row = rows[r];
+      if (!row || row.every((c) => !c.trim())) continue;
       const rawCode = toEnglishDigits(
         (row[codeColIdx >= 0 ? codeColIdx : 0] ?? '').trim()
       ).toLowerCase();
-      const rawNameCell = row[nameColIdx >= 0 ? nameColIdx : 1] ?? '';
+      const rawNameCell = (row[nameColIdx >= 0 ? nameColIdx : 1] ?? '').trim();
       const rawName = normalizePersonNameKey(rawNameCell);
       const compactName = compactPersianNameKey(rawNameCell);
 
@@ -941,12 +1131,28 @@ export function importManualTiersFromRows(
         continue;
       }
 
+      const evalTableRes = findEmployeeMatchWithConfidence(
+        employees,
+        unifiedLookup,
+        rawCode,
+        '',
+        rawNameCell,
+        rawNameCell
+      );
       const emp =
         (rawCode ? byCode.get(rawCode) : undefined) ??
         byName.get(rawName) ??
-        byCompactName.get(compactName);
+        byCompactName.get(compactName) ??
+        evalTableRes.employee;
       if (!emp) {
         skippedRowsCount += 1;
+        issues.push({
+          rowNumber: r + 1,
+          location: `ردیف ${toPersianDigits(r + 1)} اکسل`,
+          rawName: rawNameCell || rawCode || 'خالی',
+          rawAmountText: '—',
+          reason: `کارمند «${rawNameCell || rawCode || 'خالی'}» در فهرست پرسنل سامانه یافت نشد.`,
+        });
         continue;
       }
 
@@ -1029,6 +1235,7 @@ export function importManualTiersFromRows(
       skippedRowsCount,
       totalAmount,
       formatDetected: 'table-8-tiers',
+      issues,
     };
   }
 
@@ -1041,22 +1248,51 @@ export function importManualTiersFromRows(
 
   for (let r = startRow; r < rows.length; r += 1) {
     const row = rows[r];
-    if (row.length < 3) {
+    if (!row || row.every((c) => !c.trim())) continue;
+    if (getEffectiveLen(row) < 3) {
       skippedRowsCount += 1;
       continue;
     }
     const rawCode = toEnglishDigits((row[0] ?? '').trim());
     const baseCode = rawCode.replace(/-\d+$/, '').toLowerCase();
     const rawTitle = row[1] ?? '';
+    const rawAmtCell = (row[2] ?? '').trim();
     const amount = parseExcelNumber(row[2]);
 
     const namePart = rawTitle.split('-')[0]?.trim() ?? '';
+    const eval3Res = findEmployeeMatchWithConfidence(
+      employees,
+      unifiedLookup,
+      baseCode,
+      '',
+      namePart,
+      namePart
+    );
     const emp =
       (baseCode ? byCode.get(baseCode) : undefined) ??
       byName.get(normalizePersonNameKey(namePart)) ??
-      byCompactName.get(compactPersianNameKey(namePart));
-    if (!emp || amount <= 0) {
+      byCompactName.get(compactPersianNameKey(namePart)) ??
+      eval3Res.employee;
+    if (!emp) {
       skippedRowsCount += 1;
+      issues.push({
+        rowNumber: r + 1,
+        location: `ردیف ${toPersianDigits(r + 1)} اکسل`,
+        rawName: namePart || rawCode || 'خالی',
+        rawAmountText: rawAmtCell || 'خالی',
+        reason: `کارمند «${namePart || rawCode || 'خالی'}» در فهرست پرسنل سامانه یافت نشد.`,
+      });
+      continue;
+    }
+    if (amount <= 0) {
+      skippedRowsCount += 1;
+      issues.push({
+        rowNumber: r + 1,
+        location: `ردیف ${toPersianDigits(r + 1)} اکسل`,
+        rawName: emp.fullName,
+        rawAmountText: rawAmtCell || 'خالی',
+        reason: `مقدار مبلغ برای «${emp.fullName}» صفر، خالی یا نامعتبر است («${rawAmtCell || 'خالی'}»).`,
+      });
       continue;
     }
 
@@ -1101,6 +1337,7 @@ export function importManualTiersFromRows(
     skippedRowsCount,
     totalAmount: threeColTotalAmount,
     formatDetected: 'three-column',
+    issues,
   };
 }
 
@@ -1354,11 +1591,12 @@ function scoreQueryAgainstEmployee(
     levenshteinDistance(qCompact, empFullCompact),
     levenshteinDistance(qCompact, empComposedCompact)
   );
+  const maxCompactLen = Math.max(qCompact.length, empFullCompact.length);
   const autoEligible =
     !initialMismatchPenalty &&
-    directSim >= 0.9 &&
-    Math.max(qCompact.length, empFullCompact.length) >= 10 &&
-    editDistBest <= 1;
+    ((directSim >= 0.9 && maxCompactLen >= 10 && editDistBest <= 1) ||
+      (qTokens.length === 1 && maxCompactLen >= 6 && editDistBest <= 1 && directSim >= 0.85) ||
+      (qTokens.length === 1 && maxCompactLen >= 10 && editDistBest <= 2 && directSim >= 0.86));
 
   const adjustedScore = initialMismatchPenalty
     ? Math.min(directSim, 0.85)
@@ -1537,12 +1775,22 @@ export function importPayrollAmountsFromRows(
   );
   const amountCol = firstNorm.findIndex(
     (h) =>
-      h.includes('مجموع پرداختی') ||
-      h.includes('مبلغ') ||
-      h.includes('پرداختی') ||
-      h.includes('خالص') ||
-      h.includes('جمع کل') ||
-      (h.includes('حقوق') && !h.includes('حقوق دوم'))
+      !h.includes('تاریخ') &&
+      !h.includes('شماره') &&
+      !h.includes('کد') &&
+      (h.includes('مجموع پرداختی') ||
+        h.includes('مبلغ') ||
+        h.includes('پرداختی') ||
+        h.includes('خالص') ||
+        h.includes('جمع کل') ||
+        h === 'جمع' ||
+        (h.startsWith('جمع') && !h.includes('تعداد')) ||
+        h === 'ریال' ||
+        h === 'تومان' ||
+        h === 'تومن' ||
+        h.includes('مقدار') ||
+        h.includes('دریافتی') ||
+        (h.includes('حقوق') && !h.includes('حقوق دوم')))
   );
   const unitCol = firstNorm.findIndex(
     (h) =>
@@ -1550,6 +1798,7 @@ export function importPayrollAmountsFromRows(
       h.includes('حوزه') ||
       h.includes('محل خدمت') ||
       h.includes('نوع استخدام') ||
+      h.includes('محل کار') ||
       h === 'بخش' ||
       h === 'واحد'
   );
@@ -1618,10 +1867,7 @@ export function importPayrollAmountsFromRows(
 
   const headerRowHasNumericMoney =
     strongHeaderCount < 2 &&
-    rows[headerRowIdx].some((c) => {
-      const cleaned = toEnglishDigits(c.trim()).replace(/[,٬،\s]/g, '');
-      return /^\d{4,}$/.test(cleaned);
-    });
+    rows[headerRowIdx].some((c) => looksMoneyOrNumberCell(c) && parseExcelNumber(c) >= 1000);
 
   const hasHeader =
     !headerRowHasNumericMoney &&
@@ -1641,6 +1887,54 @@ export function importPayrollAmountsFromRows(
       bonusCol >= 0 ||
       contractCol >= 0);
   const startRow = hasHeader ? headerRowIdx + 1 : 0;
+
+  let inferredPayrollAmountCol = -1;
+  if (hasHeader && amountCol < 0) {
+    const knownMetaColsPayroll = new Set<number>(
+      [
+        rowIndexCol,
+        codeCol,
+        nationalIdCol,
+        firstNameCol,
+        lastNameCol,
+        fullNameCol,
+        unitCol,
+        descCol,
+        hazardCol,
+        nonCalloutCol,
+        termDateCol,
+        secondBonusCol,
+        deduction1Col,
+        commuteCol,
+        daysCol,
+        overtimeHoursCol,
+        holidayHoursCol,
+        nightHoursCol,
+        missionCol,
+        bonusCol,
+        otherAllowCol,
+        advanceCol,
+        otherDedCol,
+        contractCol,
+      ].filter((idx) => idx >= 0)
+    );
+    const maxCols = rows[headerRowIdx]?.length ?? 0;
+    let bestScore = 0;
+    for (let c = 0; c < maxCols; c += 1) {
+      if (knownMetaColsPayroll.has(c)) continue;
+      let moneyHits = 0;
+      for (let r = startRow; r < Math.min(rows.length, startRow + 15); r += 1) {
+        const cell = rows[r]?.[c];
+        if (looksMoneyOrNumberCell(cell) && parseExcelNumber(cell) > 0) {
+          moneyHits += 1;
+        }
+      }
+      if (moneyHits > bestScore) {
+        bestScore = moneyHits;
+        inferredPayrollAmountCol = c;
+      }
+    }
+  }
 
   const [y, m] = periodKey.split('-');
   const defaultPayDate = `${y}/${m}/25`;
@@ -1702,13 +1996,26 @@ export function importPayrollAmountsFromRows(
       continue;
     }
 
-    const emp = findMatchedEmployee(
+    let emp = findMatchedEmployee(
       lookup,
       rawCode,
       rawNationalId,
       rawName,
       rawLastName
     );
+    if (!emp) {
+      const fuzzyEval = findEmployeeMatchWithConfidence(
+        employees,
+        lookup,
+        rawCode,
+        rawNationalId,
+        rawName,
+        rawLastName
+      );
+      if (fuzzyEval.status === 'auto-fuzzy' && fuzzyEval.employee) {
+        emp = fuzzyEval.employee;
+      }
+    }
 
     if (!emp) {
       skippedCount += 1;
@@ -1718,11 +2025,13 @@ export function importPayrollAmountsFromRows(
     const amountIdx =
       hasHeader && amountCol >= 0
         ? amountCol
-        : !hasHeader && row.length >= 4
-          ? 2
-          : row.length >= 3
-            ? row.length - 1
-            : 2;
+        : hasHeader && inferredPayrollAmountCol >= 0
+          ? inferredPayrollAmountCol
+          : !hasHeader && row.length >= 4
+            ? 2
+            : row.length >= 3
+              ? row.length - 1
+              : 2;
     const amount = parseExcelNumber(row[amountIdx]);
     const workedDaysCell = hasHeader && daysCol >= 0 ? (row[daysCol] ?? '').trim() : '';
     const workedDays =
@@ -2156,6 +2465,16 @@ export function importManualSalary2FromRows(
         !isNonAmountColumn(h) &&
         (h.includes('مبلغ') ||
           h.includes('دستمزد') ||
+          h === 'جمع' ||
+          h.startsWith('جمع') ||
+          h === 'ریال' ||
+          h === 'تومان' ||
+          h === 'تومن' ||
+          h.includes('مقدار') ||
+          h.includes('دریافتی') ||
+          h.includes('کل پرداخت') ||
+          h.includes('کل حقوق') ||
+          h.includes('مزد') ||
           (h.includes('حقوق') &&
             !h.includes('حقوق پایه') &&
             !h.includes('حقوق دوم')))
@@ -2166,7 +2485,7 @@ export function importManualSalary2FromRows(
       (h) => !isNonAmountColumn(h) && h.includes('حقوق') && !h.includes('حقوق دوم')
     );
   }
-  const descCol = firstNorm.findIndex(
+  let descCol = firstNorm.findIndex(
     (h) => h.includes('توضیحات') || h.includes('شرح') || h.includes('بابت')
   );
   const hazardCol = firstNorm.findIndex((h) => h.includes('زیان'));
@@ -2196,13 +2515,50 @@ export function importManualSalary2FromRows(
 
   const headerRowHasNumericMoney =
     recognizedHeaderColsCount < 2 &&
-    rows[headerRowIdx].some((c) => {
-      const cleaned = toEnglishDigits(c.trim()).replace(/[,٬،\s]/g, '');
-      return /^\d{4,}$/.test(cleaned);
-    });
+    rows[headerRowIdx].some((c) => looksMoneyOrNumberCell(c) && parseExcelNumber(c) >= 1000);
 
   const hasHeader = !headerRowHasNumericMoney && recognizedHeaderColsCount > 0;
   const startRow = hasHeader ? headerRowIdx + 1 : 0;
+
+  // If header exists but the amount column used an unexpected title, infer the numeric/money column from data rows
+  let inferredAmountCol = -1;
+  if (hasHeader && amountCol < 0) {
+    const strictMetaCols = new Set<number>(
+      [
+        rowIndexCol,
+        codeCol,
+        nationalIdCol,
+        bankAccCol,
+        firstNameCol,
+        lastNameCol,
+        fullNameCol,
+        modeCol,
+        unitCol,
+        contractCol,
+      ].filter((idx) => idx >= 0)
+    );
+    const maxHeaderCols = rows[headerRowIdx]?.length ?? 0;
+    let bestScore = 0;
+    for (let c = 0; c < maxHeaderCols; c += 1) {
+      if (strictMetaCols.has(c)) continue;
+      let moneyHits = 0;
+      for (let r = startRow; r < Math.min(rows.length, startRow + 15); r += 1) {
+        const cell = rows[r]?.[c];
+        if (looksMoneyOrNumberCell(cell) && parseExcelNumber(cell) > 0) {
+          moneyHits += 1;
+        }
+      }
+      // Slightly prefer columns that are not descCol when tied
+      const weighted = moneyHits * 10 + (c !== descCol ? 1 : 0);
+      if (moneyHits > 0 && weighted > bestScore) {
+        bestScore = weighted;
+        inferredAmountCol = c;
+      }
+    }
+    if (inferredAmountCol >= 0 && inferredAmountCol === descCol) {
+      descCol = -1;
+    }
+  }
 
   const aggregatedByEmployee = new Map<string, ManualSalary2ImportedRow>();
   const firstRowNumberByEmployee = new Map<string, number>();
@@ -2227,6 +2583,12 @@ export function importManualSalary2FromRows(
     let headerlessUnitIdx = -1;
     let headerlessNameIdx = -1;
 
+    // Trim trailing whitespace-only cells padded by Excel sheets so length-based headerless checks stay exact
+    let effectiveLen = row.length;
+    while (effectiveLen > 0 && !(row[effectiveLen - 1] ?? '').trim()) {
+      effectiveLen -= 1;
+    }
+
     // Known department/unit labels for headerless 4-col [ردیف, حوزه, نام و نام خانوادگی, جمع کل] disambiguation
     const knownUnitNames = new Set(
       employees
@@ -2236,23 +2598,50 @@ export function importManualSalary2FromRows(
 
     const isHeaderlessFiveColDefault =
       !hasHeader &&
-      row.length >= 5 &&
+      effectiveLen >= 5 &&
       looksNumericCell(row[0]) &&
       Boolean((row[1] ?? '').trim()) &&
       Boolean((row[2] ?? '').trim()) &&
-      !looksNumericCell(row[1]) &&
-      !looksNumericCell(row[2]);
+      !looksMoneyOrNumberCell(row[1]) &&
+      !looksMoneyOrNumberCell(row[2]);
 
-    // Determine whether 4-col row starting with numeric index is:
+    // Explicitly detect headerless 4-col [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت]
+    // (including when مبلغ contains currency suffixes like "15,000,000 ریال")
+    const isHeaderlessFourColRowIdxNameAmountUnit =
+      !hasHeader &&
+      !isHeaderlessFiveColDefault &&
+      effectiveLen === 4 &&
+      looksNumericCell(row[0]) &&
+      !lookup.byCode.has(toEnglishDigits((row[0] ?? '').trim()).toLowerCase()) &&
+      Boolean((row[1] ?? '').trim()) &&
+      !looksMoneyOrNumberCell(row[1]) &&
+      looksMoneyOrNumberCell(row[2]) &&
+      !looksMoneyOrNumberCell(row[3]);
+
+    // Detect headerless 3-col [ردیف, نام و نام خانوادگی, مبلغ]
+    const isHeaderlessThreeColRowIdxNameAmount =
+      !hasHeader &&
+      !isHeaderlessFiveColDefault &&
+      !isHeaderlessFourColRowIdxNameAmountUnit &&
+      effectiveLen === 3 &&
+      looksNumericCell(row[0]) &&
+      !lookup.byCode.has(toEnglishDigits((row[0] ?? '').trim()).toLowerCase()) &&
+      Boolean((row[1] ?? '').trim()) &&
+      !looksMoneyOrNumberCell(row[1]) &&
+      looksMoneyOrNumberCell(row[2]);
+
+    // Determine whether 4-col row starting with numeric index (where col 2 is text, not money) is:
     // A) [ردیف, حوزه, نام و نام خانوادگی, جمع کل]
     // B) [ردیف, نام, نام خانوادگی, مبلغ]
     const isHeaderlessFourColWithRowIdx =
       !hasHeader &&
       !isHeaderlessFiveColDefault &&
-      row.length === 4 &&
+      !isHeaderlessFourColRowIdxNameAmountUnit &&
+      !isHeaderlessThreeColRowIdxNameAmount &&
+      effectiveLen === 4 &&
       looksNumericCell(row[0]) &&
-      !looksNumericCell(row[1]) &&
-      !looksNumericCell(row[2]) &&
+      !looksMoneyOrNumberCell(row[1]) &&
+      !looksMoneyOrNumberCell(row[2]) &&
       !lookup.byCode.has(toEnglishDigits((row[0] ?? '').trim()).toLowerCase());
 
     const col1Text = (row[1] ?? '').trim();
@@ -2280,15 +2669,17 @@ export function importManualSalary2FromRows(
     const isHeaderlessFourColSplitNameUnit =
       !hasHeader &&
       !isHeaderlessFiveColDefault &&
+      !isHeaderlessFourColRowIdxNameAmountUnit &&
+      !isHeaderlessThreeColRowIdxNameAmount &&
       !isHeaderlessFourColWithRowIdx &&
-      row.length >= 3 &&
-      !looksNumericCell(row[0]) &&
-      !looksNumericCell(row[1]) &&
+      effectiveLen >= 3 &&
+      !looksMoneyOrNumberCell(row[0]) &&
+      !looksMoneyOrNumberCell(row[1]) &&
       !/^\d/.test(toEnglishDigits((row[0] ?? '').trim())) &&
       !lookup.byCode.has(col0CleanCode) &&
       Boolean((row[0] ?? '').trim()) &&
       Boolean((row[1] ?? '').trim()) &&
-      parseExcelNumber(row[2]) > 0;
+      looksMoneyOrNumberCell(row[2]);
 
     let swappedFallbackName = '';
     let swappedFallbackLast = '';
@@ -2317,7 +2708,7 @@ export function importManualSalary2FromRows(
       } else if (firstNameCol >= 0) {
         rawName = (row[firstNameCol] ?? '').trim();
       }
-    } else if (row.length === 2) {
+    } else if (effectiveLen === 2) {
       const col0 = row[0] ?? '';
       const maybeCode = toEnglishDigits(col0.trim()).replace(/-\d+$/, '').toLowerCase();
       if (lookup.byCode.has(maybeCode)) {
@@ -2336,6 +2727,12 @@ export function importManualSalary2FromRows(
       headerlessAmountIdx = 3;
       headerlessUnitIdx = 4;
       headerlessNameIdx = 1;
+    } else if (isHeaderlessFourColRowIdxNameAmountUnit || isHeaderlessThreeColRowIdxNameAmount) {
+      rawName = (row[1] ?? '').trim();
+      rawLastName = rawName;
+      headerlessNameIdx = 1;
+      headerlessAmountIdx = 2;
+      headerlessUnitIdx = isHeaderlessFourColRowIdxNameAmountUnit ? 3 : -1;
     } else if (isHeaderlessFourColUnitAndFullName) {
       rawName = col2Text;
       rawLastName = col2Text;
@@ -2397,13 +2794,15 @@ export function importManualSalary2FromRows(
     const resolvedAmountCol =
       hasHeader && amountCol >= 0
         ? amountCol
-        : headerlessAmountIdx >= 0
-          ? headerlessAmountIdx
-          : row.length === 2
-            ? 1
-            : row.length >= 3
-              ? 2
-              : 1;
+        : hasHeader && inferredAmountCol >= 0
+          ? inferredAmountCol
+          : headerlessAmountIdx >= 0
+            ? headerlessAmountIdx
+            : effectiveLen === 2
+              ? 1
+              : effectiveLen >= 3
+                ? 2
+                : 1;
     const rawAmountText = (row[resolvedAmountCol] ?? '').trim();
     const amount = parseExcelNumber(row[resolvedAmountCol]);
 
@@ -2423,7 +2822,7 @@ export function importManualSalary2FromRows(
           ? headerlessUnitIdx
           : isHeaderlessFiveColDefault
             ? 4
-            : !hasHeader && row.length >= 4
+            : !hasHeader && !isHeaderlessThreeColRowIdxNameAmount && effectiveLen >= 4
               ? 3
               : -1;
     const rawUnitType =

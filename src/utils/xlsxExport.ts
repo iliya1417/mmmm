@@ -1578,6 +1578,69 @@ export function downloadManualSalaryDefaultImportXlsx(
   triggerXlsxDownload(bytes, filename);
 }
 
+/**
+ * Generates the 4-column Manual Salary import/export workbook:
+ * ردیف | نام و نام خانوادگی | مبلغ | محل خدمت
+ */
+export function buildManualSalaryNameAmountUnitXlsx(
+  rows: ReadonlyArray<ManualSalaryDefaultImportRow>
+): Uint8Array {
+  const columns: ParametricTableData['columns'] = [
+    { key: 'rowIndex', header: 'ردیف', format: 'number', summable: false },
+    {
+      key: 'fullName',
+      header: 'نام و نام خانوادگی',
+      format: 'text',
+      summable: false,
+    },
+    { key: 'amount', header: 'مبلغ', format: 'money', summable: true },
+    { key: 'unitType', header: 'محل خدمت', format: 'text', summable: false },
+  ];
+
+  const mappedRows = rows.map((r, idx) => {
+    const combinedName =
+      r.fullName?.trim() || `${r.firstName ?? ''} ${r.lastName ?? ''}`.trim();
+    return {
+      employeeId: `ms4-${idx}`,
+      cells: [
+        idx + 1,
+        combinedName,
+        Math.max(0, Math.round(r.amount)),
+        r.unitType,
+      ],
+    };
+  });
+
+  const totalAmount = rows.reduce(
+    (sum, r) => sum + Math.max(0, Math.round(r.amount)),
+    0
+  );
+  const totalsRow: Array<string | number> | null =
+    rows.length > 0 ? [`جمع کل (${rows.length} نفر)`, '', totalAmount, ''] : null;
+
+  return buildParametricXlsx(
+    {
+      columns,
+      rows: mappedRows,
+      totalsRow,
+    },
+    {
+      sheetDirection: 'rtl',
+      cellAlignment: 'right',
+      includeHeaderRow: true,
+      sheetName: 'ManualSalarySheet',
+    }
+  );
+}
+
+export function downloadManualSalaryNameAmountUnitXlsx(
+  rows: ReadonlyArray<ManualSalaryDefaultImportRow>,
+  filename: string
+): void {
+  const bytes = buildManualSalaryNameAmountUnitXlsx(rows);
+  triggerXlsxDownload(bytes, filename);
+}
+
 export type ManualSalaryCustomFieldKey =
   | 'personnelCode'
   | 'firstName'

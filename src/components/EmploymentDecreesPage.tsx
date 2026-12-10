@@ -831,6 +831,62 @@ export const EmploymentDecreesPage: React.FC<EmploymentDecreesPageProps> = ({
         </div>
       )}
 
+      {/* Sticky Top Employee Search Toolbar */}
+      <div className="sticky top-0 z-20 bg-white border border-slate-200 rounded-xl shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search
+            className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="جستجو بر اساس نام، کد پرسنلی، کد ملی یا واحد..."
+            aria-label="جستجوی پرسنل در احکام استخدامی"
+            className="w-full pr-9 pl-8 py-2 text-xs border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="پاک کردن جستجو"
+              className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+          }
+          aria-label="فیلتر وضعیت فعال یا غیرفعال"
+          className="px-3 py-2 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+        >
+          <option value="active">فقط پرسنل فعال</option>
+          <option value="all">همه پرسنل</option>
+          <option value="inactive">فقط غیرفعال‌ها</option>
+        </select>
+
+        <select
+          value={registrationFilter}
+          onChange={(e) =>
+            setRegistrationFilter(
+              e.target.value as 'all' | 'registered' | 'unregistered'
+            )
+          }
+          aria-label="فیلتر وضعیت ثبت حکم"
+          className="px-3 py-2 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+        >
+          <option value="all">همه وضعیت‌های ثبت</option>
+          <option value="registered">فقط ثبت‌شده</option>
+          <option value="unregistered">فقط عدم ثبت</option>
+        </select>
+      </div>
+
       {/* CARD 1: جدول احکام استخدامی */}
       <CollapsibleCard
         id="employment-decrees-table-card"
@@ -879,62 +935,14 @@ export const EmploymentDecreesPage: React.FC<EmploymentDecreesPageProps> = ({
         resizable={false}
         bodyClassName="p-4 space-y-4"
       >
-        {/* Filters */}
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="relative flex-1 min-w-[220px]">
-              <Search
-                className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="جستجو بر اساس نام، کد پرسنلی، کد ملی یا واحد..."
-                aria-label="جستجوی پرسنل در احکام استخدامی"
-                className="w-full pr-9 pl-3 py-2 text-xs border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-              />
-            </div>
-
-            <select
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
-              }
-              aria-label="فیلتر وضعیت فعال یا غیرفعال"
-              className="px-3 py-2 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-            >
-              <option value="active">فقط پرسنل فعال</option>
-              <option value="all">همه پرسنل</option>
-              <option value="inactive">فقط غیرفعال‌ها</option>
-            </select>
-
-            <select
-              value={registrationFilter}
-              onChange={(e) =>
-                setRegistrationFilter(
-                  e.target.value as 'all' | 'registered' | 'unregistered'
-                )
-              }
-              aria-label="فیلتر وضعیت ثبت حکم"
-              className="px-3 py-2 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
-            >
-              <option value="all">همه وضعیت‌های ثبت</option>
-              <option value="registered">فقط ثبت‌شده</option>
-              <option value="unregistered">فقط عدم ثبت</option>
-            </select>
-          </div>
-
-          <ContractDepartmentChecklist
-            idPrefix="decrees-filter"
-            departments={departments}
-            selectedDepartments={selectedDepartments}
-            onChangeDepartments={setSelectedDepartments}
-            selectedContracts={selectedContracts}
-            onChangeContracts={setSelectedContracts}
-          />
-        </div>
+        <ContractDepartmentChecklist
+          idPrefix="decrees-filter"
+          departments={departments}
+          selectedDepartments={selectedDepartments}
+          onChangeDepartments={setSelectedDepartments}
+          selectedContracts={selectedContracts}
+          onChangeContracts={setSelectedContracts}
+        />
 
         {/* Table */}
         {filteredEmployees.length === 0 ? (

@@ -13,6 +13,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   ShieldCheck,
   Trash2,
   Undo2,
@@ -66,6 +67,7 @@ import {
   type ValidationErrors,
 } from '../utils/payroll';
 import { exportAppStateToJson, parseAppStateFromJson } from '../utils/storage';
+import { matchesEmployeeNameOrCode, normalizePersianSearchText } from '../utils/employeeFilter';
 import { DEFAULT_PAYROLL_SETTINGS } from '../data/seedData';
 import { CollapsibleCard } from './CollapsibleCard';
 
@@ -143,6 +145,8 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
   const [payingLoan, setPayingLoan] = useState<Loan | null>(null);
   const [payLoanAmountInput, setPayLoanAmountInput] = useState('');
   const [payLoanError, setPayLoanError] = useState<string | null>(null);
+  const [loanSearchQuery, setLoanSearchQuery] = useState('');
+  const [loanStatusFilter, setLoanStatusFilter] = useState<'all' | LoanStatus>('all');
 
   useEffect(() => {
     if (requestedTab) {
@@ -350,7 +354,31 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
     e.target.value = '';
   };
 
-  const employeeMap = new Map(employees.map((e) => [e.id, e]));
+  const employeeMap = useMemo(
+    () => new Map(employees.map((e) => [e.id, e])),
+    [employees]
+  );
+
+  const filteredLoans = useMemo(() => {
+    const qNorm = normalizePersianSearchText(loanSearchQuery);
+    return loans.filter((loan) => {
+      if (loanStatusFilter !== 'all' && loan.status !== loanStatusFilter) {
+        return false;
+      }
+      if (!qNorm) return true;
+      const emp = employeeMap.get(loan.employeeId);
+      if (emp && matchesEmployeeNameOrCode(emp, loanSearchQuery)) {
+        return true;
+      }
+      if (emp && normalizePersianSearchText(emp.department).includes(qNorm)) {
+        return true;
+      }
+      if (emp && normalizePersianSearchText(emp.nationalId).includes(qNorm)) {
+        return true;
+      }
+      return normalizePersianSearchText(loan.title).includes(qNorm);
+    });
+  }, [loans, loanSearchQuery, loanStatusFilter, employeeMap]);
 
   const totalRemainingLoans = loans
     .filter((l) => l.status !== 'settled')
@@ -726,6 +754,79 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
 
       {activeTab === 'loans' ? (
         <div className="space-y-5">
+          {/* Sticky Top Employee Search Toolbar for Loans */}
+          <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <label htmlFor="loans-emp-search" className="sr-only">
+                  جستجوی کارمند یا عنوان وام
+                </label>
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="loans-emp-search"
+                  type="text"
+                  value={loanSearchQuery}
+                  onChange={(e) => setLoanSearchQuery(e.target.value)}
+                  placeholder="جستجوی کارمند (نام، کد پرسنلی) یا عنوان وام..."
+                  className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+                />
+                {loanSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setLoanSearchQuery('')}
+                    aria-label="پاک کردن جستجوی وام"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <select
+                aria-label="فیلتر وضعیت وام"
+                value={loanStatusFilter}
+                onChange={(e) =>
+                  setLoanStatusFilter(e.target.value as 'all' | LoanStatus)
+                }
+                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+              >
+                <option value="all">همه وضعیت‌های وام</option>
+                <option value="active">در حال بازپرداخت</option>
+                <option value="paused">متوقف</option>
+                <option value="settled">تسویه‌شده</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+              <span>
+                نمایش{' '}
+                <strong className="font-mono-num tabular-nums text-slate-900">
+                  {toPersianDigits(filteredLoans.length)}
+                </strong>{' '}
+                از{' '}
+                <strong className="font-mono-num tabular-nums text-slate-900">
+                  {toPersianDigits(loans.length)}
+                </strong>{' '}
+                پرونده وام
+              </span>
+              {(loanSearchQuery.trim() !== '' || loanStatusFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoanSearchQuery('');
+                    setLoanStatusFilter('all');
+                  }}
+                  className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
+                >
+                  بازنشانی
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Loan KPI Summary */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
@@ -763,7 +864,7 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
           <CollapsibleCard
             title="فهرست وام‌ها و اقساط کارمندان"
             subtitle="قابل جمع‌شدن و تغییر اندازه کادر"
-            badge={`${toPersianDigits(loans.length)} پرونده`}
+            badge={`${toPersianDigits(filteredLoans.length)} پرونده`}
             resizable
             bodyClassName="p-0"
           >
@@ -786,6 +887,22 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
                   </button>
                 )}
               </div>
+            ) : filteredLoans.length === 0 ? (
+              <div className="py-10 px-6 text-center space-y-2">
+                <p className="text-sm font-medium text-slate-700">
+                  وامی با این جستجو یا وضعیت یافت نشد.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoanSearchQuery('');
+                    setLoanStatusFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-colors"
+                >
+                  نمایش همه وام‌ها
+                </button>
+              </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-right border-collapse">
@@ -802,7 +919,7 @@ export const LoansSettingsPage: React.FC<LoansSettingsPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-xs">
-                    {loans.map((loan) => {
+                    {filteredLoans.map((loan) => {
                       const emp = employeeMap.get(loan.employeeId);
                       const paidPercent =
                         loan.totalAmount > 0

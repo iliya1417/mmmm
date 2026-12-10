@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Check,
   FileSpreadsheet,
+  Search,
   SlidersHorizontal,
   Upload,
   X,
@@ -44,6 +45,7 @@ import {
   type EmployeeContractUpdate,
 } from '../utils/xlsxImport';
 import { downloadPayrollTimesheetsXlsx } from '../utils/xlsxExport';
+import { matchesEmployeeNameOrCode, normalizePersianSearchText } from '../utils/employeeFilter';
 import { CollapsibleCard } from './CollapsibleCard';
 import {
   ExcelImportConfirmModal,
@@ -109,13 +111,12 @@ export const PayrollDataPage: React.FC<PayrollDataPageProps> = ({
   }, [timesheets, periodKey]);
 
   const filteredEmployees = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = normalizePersianSearchText(searchQuery);
     if (!q) return activeEmployees;
     return activeEmployees.filter(
       (emp) =>
-        emp.fullName.toLowerCase().includes(q) ||
-        emp.personnelCode.toLowerCase().includes(q) ||
-        emp.department.toLowerCase().includes(q)
+        matchesEmployeeNameOrCode(emp, searchQuery) ||
+        normalizePersianSearchText(emp.department).includes(q)
     );
   }, [activeEmployees, searchQuery]);
 
@@ -346,33 +347,57 @@ export const PayrollDataPage: React.FC<PayrollDataPageProps> = ({
 
   return (
     <div className="space-y-5">
-          {/* Toolbar */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          {/* Sticky Top Toolbar */}
+          <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">
                 ورود کارکرد و متغیرهای ماهانه — {formatPeriodLabel(periodKey)}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                سقف روزهای استاندارد این ماه{' '}
+                سقف روزهای استاندارد ماه{' '}
                 <span className="font-mono-num tabular-nums font-medium text-slate-700">
                   {toPersianDigits(periodDays)} روز
                 </span>{' '}
-                است · کارکرد فقط برای نیروهای ماده ۲۸ و شرکتی سروش نمایش و محاسبه می‌شود و برای سایر قراردادها صفر است.
+                · نمایش{' '}
+                <strong className="font-mono-num tabular-nums text-slate-800">
+                  {toPersianDigits(filteredEmployees.length)}
+                </strong>{' '}
+                از{' '}
+                <strong className="font-mono-num tabular-nums text-slate-800">
+                  {toPersianDigits(activeEmployees.length)}
+                </strong>{' '}
+                پرسنل فعال
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor="payroll-data-search" className="sr-only">
-                فیلتر پرسنل در جدول کارکرد
-              </label>
-              <input
-                id="payroll-data-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="جستجوی نام یا کد..."
-                className="px-3 py-2 text-sm border border-slate-200 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 w-44"
-              />
+              <div className="relative min-w-[210px] sm:w-56">
+                <label htmlFor="payroll-data-search" className="sr-only">
+                  جستجوی کارمند در جدول کارکرد ماهانه
+                </label>
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="payroll-data-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="جستجوی کارمند (نام یا کد)..."
+                  className="w-full pr-9 pl-8 py-2 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="پاک کردن جستجوی جدول کارکرد"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
 
               <input
                 ref={fileImportRef}

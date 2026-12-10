@@ -15,6 +15,14 @@ export interface ExcelImportPreviewRow {
   amount?: number;
 }
 
+export interface ExcelImportIssueItem {
+  rowNumber?: number;
+  location?: string;
+  rawName?: string;
+  rawAmountText?: string;
+  reason: string;
+}
+
 export interface ExcelImportConfirmModalProps {
   isOpen: boolean;
   title: string;
@@ -30,6 +38,7 @@ export interface ExcelImportConfirmModalProps {
   currency?: string;
   extraNotes?: string[];
   previewRows?: ExcelImportPreviewRow[];
+  issues?: ExcelImportIssueItem[];
   confirmLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -50,6 +59,7 @@ export const ExcelImportConfirmModal: React.FC<ExcelImportConfirmModalProps> = (
   currency = 'تومان',
   extraNotes = [],
   previewRows = [],
+  issues = [],
   confirmLabel = 'تایید و ورود اطلاعات',
   onConfirm,
   onCancel,
@@ -57,6 +67,8 @@ export const ExcelImportConfirmModal: React.FC<ExcelImportConfirmModalProps> = (
   if (!isOpen) return null;
 
   const effectiveRowCount = rowCount ?? peopleCount;
+  const hasIssues = issues.length > 0;
+  const canConfirm = peopleCount > 0;
 
   return (
     <div
@@ -98,9 +110,26 @@ export const ExcelImportConfirmModal: React.FC<ExcelImportConfirmModalProps> = (
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4 text-xs">
-          <div className="px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 leading-5">
-            پیش از ثبت نهایی در جدول، خلاصه اطلاعات استخراج‌شده از فایل اکسل را بررسی و در صورت صحت بر روی{' '}
-            <strong>«{confirmLabel}»</strong> کلیک کنید.
+          <div
+            className={`px-3.5 py-2.5 rounded-lg border leading-5 ${
+              hasIssues
+                ? 'bg-rose-50 border-rose-200 text-rose-950'
+                : 'bg-amber-50 border-amber-200 text-amber-950'
+            }`}
+          >
+            {hasIssues ? (
+              <>
+                <strong>بررسی و اعلام اشکالات پیش از ورود اعداد:</strong>{' '}
+                در فایل اکسل {toPersianDigits(issues.length)} مورد مغایرت یا خطا شناسایی شد. لطفاً موارد زیر را بررسی کنید؛ در صورت تایید بخش سالم، فقط ردیف‌های معتبر با زدن{' '}
+                <strong>«{confirmLabel}»</strong> وارد جدول می‌شوند.
+              </>
+            ) : (
+              <>
+                <strong>آیا اطلاعات و اعداد فایل اکسل صحیح است؟</strong>{' '}
+                پیش از ثبت نهایی در جدول، خلاصه اطلاعات استخراج‌شده از فایل را بررسی و در صورت تایید بر روی{' '}
+                <strong>«{confirmLabel}»</strong> کلیک کنید.
+              </>
+            )}
           </div>
 
           {/* Summary KPI Strip */}
@@ -158,6 +187,37 @@ export const ExcelImportConfirmModal: React.FC<ExcelImportConfirmModalProps> = (
               </div>
             )}
           </div>
+
+          {hasIssues && (
+            <div className="border border-rose-200 bg-rose-50/50 rounded-lg overflow-hidden">
+              <div className="px-3.5 py-2 bg-rose-100/70 border-b border-rose-200 text-[11px] font-bold text-rose-900 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" aria-hidden="true" />
+                <span>
+                  اشکالات و ردیف‌های نیازمند بررسی ({toPersianDigits(issues.length)} مورد)
+                </span>
+              </div>
+              <div className="max-h-44 overflow-y-auto divide-y divide-rose-200/70">
+                {issues.map((issue, idx) => (
+                  <div key={idx} className="px-3.5 py-2 text-[11px] space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 font-semibold text-rose-950">
+                      {issue.location && (
+                        <span className="px-1.5 py-0.5 bg-white border border-rose-200 rounded font-mono-num">
+                          {issue.location}
+                        </span>
+                      )}
+                      {issue.rawName && <span>نام/شناسه: «{issue.rawName}»</span>}
+                      {issue.rawAmountText && (
+                        <span className="text-slate-600 font-mono-num">
+                          مبلغ در فایل: {issue.rawAmountText}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-rose-800 leading-4">{issue.reason}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {extraNotes.length > 0 && (
             <ul className="space-y-1 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5 text-[11px] text-slate-700 list-disc list-inside">
@@ -223,8 +283,9 @@ export const ExcelImportConfirmModal: React.FC<ExcelImportConfirmModalProps> = (
           </button>
           <button
             type="button"
+            disabled={!canConfirm}
             onClick={onConfirm}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-md transition-colors shadow-xs"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-45 disabled:cursor-not-allowed rounded-md transition-colors shadow-xs"
           >
             <Check className="w-4 h-4" aria-hidden="true" />
             <span>{confirmLabel}</span>

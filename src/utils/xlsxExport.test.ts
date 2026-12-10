@@ -17,6 +17,7 @@ import {
   buildManualSalaryDetailedXlsx,
   buildManualSalaryImportModelXlsx,
   buildManualSalaryListTableXlsx,
+  buildManualSalaryNameAmountUnitXlsx,
   buildOfficialShiftAllowanceXlsx,
   buildRtlThreeColumnXlsx,
   buildSalaryTiersTableXlsx,
@@ -972,4 +973,29 @@ test('buildBatchPayslipsXlsx generates valid RTL OOXML workbook with دوره co
   assert.equal(parsed[1][1], '1405-08');
   assert.equal(parsed.length, report.payslips.length + 2); // header + rows + totals
 });
+
+test('buildManualSalaryNameAmountUnitXlsx emits exact 4-column model (ردیف | نام و نام خانوادگی | مبلغ | محل خدمت) with totals row', async () => {
+  const bytes = buildManualSalaryNameAmountUnitXlsx([
+    {
+      firstName: 'امیرحسین',
+      lastName: 'رضایی',
+      fullName: 'امیرحسین رضایی',
+      amount: 32_500_000,
+      unitType: 'تولید صدا',
+    },
+    {
+      firstName: 'سارا',
+      lastName: 'محمدی',
+      amount: 18_000_000,
+      unitType: 'خبر و فضای مجازی',
+    },
+  ]);
+
+  const parsed = await parseXlsxWorkbookRows(bytes);
+  assert.deepEqual(parsed[0], ['ردیف', 'نام و نام خانوادگی', 'مبلغ', 'محل خدمت']);
+  assert.deepEqual(parsed[1], ['1', 'امیرحسین رضایی', '32500000', 'تولید صدا']);
+  assert.deepEqual(parsed[2], ['2', 'سارا محمدی', '18000000', 'خبر و فضای مجازی']);
+  assert.deepEqual(parsed[3], ['جمع کل (2 نفر)', '', '50500000', '']);
+});
+
 

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { INITIAL_SEED_STATE } from '../data/seedData';
 import {
   buildManualSalaryDetailedXlsx,
+  buildManualSalaryNameAmountUnitXlsx,
   buildRtlThreeColumnXlsx,
   buildSalaryTiersTableXlsx,
 } from './xlsxExport';
@@ -11,6 +12,7 @@ import {
   importManualTiersFromRows,
   importPayrollAmountsFromRows,
   parseCsvRows,
+  parseExcelNumber,
   parseXlsxWorkbookRows,
 } from './xlsxImport';
 
@@ -1241,3 +1243,268 @@ test('importEmployeesFromRows respects selectedImportFields (custom report build
   // Job title must remain unchanged because 'jobTitle' was NOT in selectedImportFields!
   assert.equal(emp1.jobTitle, seed[0].jobTitle);
 });
+
+test('parseExcelNumber strips ریال/ريال/تومان, directional marks, dot/slash separators, and text noise to read numbers reliably', () => {
+  assert.equal(parseExcelNumber('15,000,000 ریال'), 15_000_000);
+  assert.equal(parseExcelNumber('۱۵,۰۰۰,۰۰۰ ريال'), 15_000_000);
+  assert.equal(parseExcelNumber('\u202A18,000,000 ریال\u202C'), 18_000_000);
+  assert.equal(parseExcelNumber('15.000.000 تومان'), 15_000_000);
+  assert.equal(parseExcelNumber('15/000/000 ر.ی.ا.ل'), 15_000_000);
+  assert.equal(
+    parseExcelNumber('مبلغ خالص: 22,500,000 ریال پرداختی'),
+    22_500_000
+  );
+  assert.equal(parseExcelNumber('-5000'), 0);
+  assert.equal(parseExcelNumber('—'), 0);
+});
+
+test('importManualSalary2FromRows & importPayrollAmountsFromRows support headered/headerless [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت] with ریال amounts and glued/close employee names plus round-trip', async () => {
+  const baseEmp = INITIAL_SEED_STATE.employees[0];
+  const amir = {
+    ...baseEmp,
+    id: 'emp-amir-2',
+    isActive: true,
+    firstName: 'امیرحسین',
+    lastName: 'رضایی',
+    fullName: 'امیرحسین رضایی',
+    personnelCode: '2001',
+    department: 'تولید صدا',
+  };
+  const mohammad = {
+    ...baseEmp,
+    id: 'emp-mohammad-2',
+    isActive: true,
+    firstName: 'محمدمهدی',
+    lastName: 'کریمی',
+    fullName: 'محمدمهدی کریمی',
+    personnelCode: '2002',
+    department: 'خبر',
+  };
+  const sara = {
+    ...baseEmp,
+    id: 'emp-sara-2',
+    isActive: true,
+    firstName: 'سارا',
+    lastName: 'محمدی',
+    fullName: 'سارا محمدی',
+    personnelCode: '2003',
+    department: 'مالی',
+  };
+  const emps = [amir, mohammad, sara];
+
+  // 1) Headered [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت] with ریال/ريال & glued/typo names
+  const headeredManual2 = importManualSalary2FromRows(
+    [
+      ['ردیف', 'نام و نام خانوادگی', 'مبلغ', 'محل خدمت'],
+      ['1', 'امیرحسینرضایی', '15,000,000 ریال', 'تولید صدا'],
+      ['2', 'محمدمهدیکریم', '2,500,000 ريال', 'خبر'],
+      ['3', 'سارامحمدی', '۱۸,۵۰۰,۰۰۰ تومان', 'مالی'],
+    ],
+    emps,
+    'override'
+  );
+  assert.equal(headeredManual2.matchedCount, 3);
+  const amirHeadered = headeredManual2.matchedRows.find(
+    (r) => r.employeeId === amir.id
+  )!;
+  assert.equal(amirHeadered.amount, 15_000_000);
+  assert.equal(amirHeadered.unitType, 'تولید صدا');
+  const mohHeadered = headeredManual2.matchedRows.find(
+    (r) => r.employeeId === mohammad.id
+  )!;
+  assert.equal(mohHeadered.amount, 2_500_000);
+  assert.equal(mohHeadered.unitType, 'خبر');
+  const saraHeadered = headeredManual2.matchedRows.find(
+    (r) => r.employeeId === sara.id
+  )!;
+  assert.equal(saraHeadered.amount, 18_500_000);
+  assert.equal(saraHeadered.unitType, 'مالی');
+
+  // 2) Headerless [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت] with ریال
+  const headerlessManual2 = importManualSalary2FromRows(
+    [
+      ['1', 'امیرحسینرضای', '24,000,000 ریال', 'تولید صدا'],
+      ['2', 'محمدمهدیکریمی', '۱۹,۲۰۰,۰۰۰ ريال', 'خبر'],
+    ],
+    emps,
+    'override'
+  );
+  assert.equal(headerlessManual2.matchedCount, 2);
+  assert.equal(headerlessManual2.matchedRows[0].employeeId, amir.id);
+  assert.equal(headerlessManual2.matchedRows[0].amount, 24_000_000);
+  assert.equal(headerlessManual2.matchedRows[0].unitType, 'تولید صدا');
+  assert.equal(headerlessManual2.matchedRows[1].employeeId, mohammad.id);
+  assert.equal(headerlessManual2.matchedRows[1].amount, 19_200_000);
+  assert.equal(headerlessManual2.matchedRows[1].unitType, 'خبر');
+
+  // 3) importPayrollAmountsFromRows on headered & headerless [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت]
+  const payrollHeadered = importPayrollAmountsFromRows(
+    [
+      ['ردیف', 'نام و نام خانوادگی', 'مبلغ', 'محل خدمت'],
+      ['1', 'امیرحسینرضای', '16,500,000 ریال', 'تولید صدا'],
+    ],
+    emps,
+    [],
+    '1405-08',
+    'manual-payments'
+  );
+  assert.equal(payrollHeadered.matchedCount, 1);
+  assert.equal(payrollHeadered.totalAmount, 16_500_000);
+  assert.equal(payrollHeadered.manualPaymentsToAdd[0].employeeId, amir.id);
+  assert.equal(payrollHeadered.manualPaymentsToAdd[0].amount, 16_500_000);
+
+  const payrollHeaderless = importPayrollAmountsFromRows(
+    [['1', 'امیرحسینرضایی', '14,000,000 ريال', 'تولید صدا']],
+    emps,
+    [],
+    '1405-08',
+    'manual-payments'
+  );
+  assert.equal(payrollHeaderless.matchedCount, 1);
+  assert.equal(payrollHeaderless.totalAmount, 14_000_000);
+  assert.equal(payrollHeaderless.manualPaymentsToAdd[0].employeeId, amir.id);
+  assert.equal(payrollHeaderless.manualPaymentsToAdd[0].amount, 14_000_000);
+
+  // 4) Round-trip: buildManualSalaryNameAmountUnitXlsx -> parseXlsxWorkbookRows -> importManualSalary2FromRows
+  const exportedBytes = buildManualSalaryNameAmountUnitXlsx([
+    {
+      firstName: amir.firstName,
+      lastName: amir.lastName,
+      fullName: amir.fullName,
+      amount: 31_000_000,
+      unitType: 'تولید صدا',
+    },
+    {
+      firstName: mohammad.firstName,
+      lastName: mohammad.lastName,
+      fullName: mohammad.fullName,
+      amount: 22_000_000,
+      unitType: 'خبر',
+    },
+  ]);
+  const parsedRows = await parseXlsxWorkbookRows(exportedBytes);
+  const roundTrip = importManualSalary2FromRows(parsedRows, emps, 'override');
+  assert.equal(roundTrip.matchedCount, 2);
+  assert.equal(roundTrip.matchedRows[0].employeeId, amir.id);
+  assert.equal(roundTrip.matchedRows[0].amount, 31_000_000);
+  assert.equal(roundTrip.matchedRows[0].unitType, 'تولید صدا');
+  assert.equal(roundTrip.matchedRows[1].employeeId, mohammad.id);
+  assert.equal(roundTrip.matchedRows[1].amount, 22_000_000);
+  assert.equal(roundTrip.matchedRows[1].unitType, 'خبر');
+});
+
+test('importManualSalary2FromRows handles trailing blank xlsx cells, literal ریال amount header, and inferred amount columns', async () => {
+  const { importManualSalary2FromRows } = await import('./xlsxImport');
+  const baseEmp = INITIAL_SEED_STATE.employees[0];
+  const amir = {
+    ...baseEmp,
+    id: 'emp-amir-pad',
+    isActive: true,
+    firstName: 'امیرحسین',
+    lastName: 'رضایی',
+    fullName: 'امیرحسین رضایی',
+    personnelCode: '3001',
+    department: 'تولید صدا',
+  };
+  const emps = [amir];
+
+  // Trailing blank cells padded by Excel in headerless [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت]
+  const padded = importManualSalary2FromRows(
+    [['1', 'امیرحسینرضایی', '15,000,000 ریال', 'تولید صدا', '', '   ']],
+    emps,
+    'override'
+  );
+  assert.equal(padded.matchedCount, 1);
+  assert.equal(padded.matchedRows[0].amount, 15_000_000);
+  assert.equal(padded.matchedRows[0].unitType, 'تولید صدا');
+
+  // Literal header 'ریال'
+  const rialHeader = importManualSalary2FromRows(
+    [
+      ['ردیف', 'نام و نام خانوادگی', 'ریال', 'محل خدمت'],
+      ['1', 'امیرحسین رضایی', '19,500,000 ریال', 'خبر'],
+    ],
+    emps,
+    'override'
+  );
+  assert.equal(rialHeader.matchedCount, 1);
+  assert.equal(rialHeader.matchedRows[0].amount, 19_500_000);
+  assert.equal(rialHeader.matchedRows[0].unitType, 'خبر');
+
+  // Unusual header on amount column (inferred automatically from money values)
+  const inferred = importManualSalary2FromRows(
+    [
+      ['ردیف', 'حوزه', 'نام و نام خانوادگی', 'بابت کار'],
+      ['1', 'تولید صدا', 'امیرحسین رضایی', '27,000,000 ریال'],
+    ],
+    emps,
+    'override'
+  );
+  assert.equal(inferred.matchedCount, 1);
+  assert.equal(inferred.matchedRows[0].amount, 27_000_000);
+});
+
+test('importManualTiersFromRows supports headerless [ردیف, نام و نام خانوادگی, مبلغ, محل خدمت], ریال amounts, glued names, and pre-import issues', async () => {
+  const { importManualTiersFromRows } = await import('./xlsxImport');
+  const baseEmp = INITIAL_SEED_STATE.employees[0];
+  const amir = {
+    ...baseEmp,
+    id: 'emp-amir-tier',
+    isActive: true,
+    firstName: 'امیرحسین',
+    lastName: 'رضایی',
+    fullName: 'امیرحسین رضایی',
+    personnelCode: '4001',
+    department: 'تولید صدا',
+    manualSalaries: [0, 0, 0, 0, 0, 0, 0, 0] as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ],
+  };
+  const mohammad = {
+    ...baseEmp,
+    id: 'emp-moh-tier',
+    isActive: true,
+    firstName: 'محمدمهدی',
+    lastName: 'کریمی',
+    fullName: 'محمدمهدی کریمی',
+    personnelCode: '4002',
+    department: 'خبر',
+    manualSalaries: [0, 0, 0, 0, 0, 0, 0, 0] as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ],
+  };
+  const emps = [amir, mohammad];
+
+  const res = importManualTiersFromRows(
+    [
+      ['1', 'امیرحسینرضایی', '18,000,000 ریال', 'تولید صدا'],
+      ['2', 'فرد ناشناس تستی', '5,000,000 ریال', 'خبر'],
+      ['3', 'محمدمهدی کریمی', 'ریال فقط متن', 'خبر'],
+    ],
+    emps
+  );
+
+  assert.equal(res.matchedEmployeeCount, 1);
+  assert.equal(res.totalAmount, 18_000_000);
+  const updatedAmir = res.updatedEmployees.find((e) => e.id === amir.id)!;
+  assert.equal(updatedAmir.manualSalaries?.[0], 18_000_000);
+  assert.equal(res.issues?.length, 2);
+  assert.ok(res.issues![0].reason.includes('فرد ناشناس تستی'));
+  assert.ok(res.issues![1].reason.includes('صفر، خالی یا نامعتبر'));
+});
+
+

@@ -370,6 +370,90 @@ export const FinalPaymentsPage: React.FC<FinalPaymentsPageProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sticky Top Employee Search Toolbar (Always pinned at very top) */}
+      <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 no-print">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <label htmlFor="final-pay-search" className="sr-only">
+              جستجو در پرداخت نهایی هر کارمند
+            </label>
+            <Search
+              className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="final-pay-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجو نام، کد پرسنلی، کد ملی یا شماره حساب..."
+              className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="پاک کردن جستجو"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="فیلتر وضعیت پرسنل پرداخت نهایی"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(
+                e.target.value as 'all' | 'active' | 'inactive'
+              )
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+          >
+            <option value="active">فقط فعال</option>
+            <option value="all">همه وضعیت‌ها</option>
+            <option value="inactive">فقط غیرفعال</option>
+          </select>
+
+          <select
+            aria-label="فیلتر نحوه محاسبه پرداخت نهایی"
+            value={calcFilter}
+            onChange={(e) =>
+              setCalcFilter(e.target.value as CalculationFilter)
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+          >
+            <option value="all">همه روش‌های محاسبه</option>
+            <option value="manual">دارای پرداخت دستی / توافقی</option>
+            <option value="system">محاسبه سیستمی (کارکرد و حقوق پایه)</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-slate-600 shrink-0">
+          <span>
+            نمایش{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(filteredEmployees.length)}
+            </strong>{' '}
+            از{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(employees.length)}
+            </strong>{' '}
+            کارمند
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
+            >
+              بازنشانی فیلترها
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Top Summary KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-lg px-5 py-4">
@@ -482,6 +566,7 @@ export const FinalPaymentsPage: React.FC<FinalPaymentsPageProps> = ({
       )}
 
       {/* Main Final Payment Per Employee Card */}
+      {/* Collapsible & Resizable Employee Final Payments Table */}
       <CollapsibleCard
         title={`جدول پرداخت نهایی هر کارمند — ${formatPeriodLabel(periodKey)}`}
         subtitle="محاسبه نهایی حقوق هر کارمند بر اساس حقوق پایه ارسال‌شده، کارکرد، کسورات، شماره حساب بانکی و مبلغ خالص قابل پرداخت"
@@ -540,8 +625,8 @@ export const FinalPaymentsPage: React.FC<FinalPaymentsPageProps> = ({
           </div>
         }
       >
-        {/* Filters */}
-        <div className="px-4 py-3.5 border-b border-slate-200 bg-slate-50/60 space-y-3 no-print">
+        {/* Department & Contract Filters */}
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60 no-print">
           <ContractDepartmentChecklist
             departments={departments}
             selectedDepartments={selectedDepartments}
@@ -550,89 +635,6 @@ export const FinalPaymentsPage: React.FC<FinalPaymentsPageProps> = ({
             onChangeContracts={setSelectedContracts}
             idPrefix="final-pay"
           />
-
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2 border-t border-slate-200/80">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[220px] max-w-md">
-                <label htmlFor="final-pay-search" className="sr-only">
-                  جستجو در پرداخت نهایی هر کارمند
-                </label>
-                <Search
-                  className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="final-pay-search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="جستجو نام، کد پرسنلی، کد ملی یا شماره حساب..."
-                  className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="پاک کردن جستجو"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <select
-                aria-label="فیلتر وضعیت پرسنل پرداخت نهایی"
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(
-                    e.target.value as 'all' | 'active' | 'inactive'
-                  )
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
-              >
-                <option value="active">فقط فعال</option>
-                <option value="all">همه وضعیت‌ها</option>
-                <option value="inactive">فقط غیرفعال</option>
-              </select>
-
-              <select
-                aria-label="فیلتر نحوه محاسبه پرداخت نهایی"
-                value={calcFilter}
-                onChange={(e) =>
-                  setCalcFilter(e.target.value as CalculationFilter)
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
-              >
-                <option value="all">همه روش‌های محاسبه</option>
-                <option value="manual">دارای پرداخت دستی / توافقی</option>
-                <option value="system">محاسبه سیستمی (کارکرد و حقوق پایه)</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-slate-600">
-              <span>
-                نمایش{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(filteredEmployees.length)}
-                </strong>{' '}
-                از{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(employees.length)}
-                </strong>{' '}
-                کارمند
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
-                >
-                  بازنشانی فیلترها
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
         {/* Table */}

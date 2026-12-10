@@ -62,6 +62,7 @@ import {
   downloadManualSalaryDefaultImportXlsx,
   downloadManualSalaryDetailedXlsx,
   downloadManualSalaryListTableXlsx,
+  downloadManualSalaryNameAmountUnitXlsx,
   downloadOfficialShiftAllowanceXlsx,
   type ManualSalary2ExcelEntry,
   type ManualSalaryCustomExportRow,
@@ -996,6 +997,27 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
     );
   };
 
+  const handleExportNameAmountUnitXlsx = () => {
+    if (defaultImportExportRows.length === 0) return;
+    downloadManualSalaryNameAmountUnitXlsx(
+      defaultImportExportRows,
+      `manual-salary-sheet-${periodKey}.xlsx`
+    );
+    const totalExportAmount = defaultImportExportRows.reduce(
+      (sum, r) => sum + Math.max(0, Math.round(r.amount)),
+      0
+    );
+    const nonZeroRows = defaultImportExportRows.filter((r) => r.amount > 0).length;
+    showTimedImportStatus(
+      'success',
+      `خروجی اکسل (ردیف | نام و نام خانوادگی | مبلغ | محل خدمت) با موفقیت انجام شد: ${toPersianDigits(
+        defaultImportExportRows.length
+      )} ردیف (${toPersianDigits(nonZeroRows)} ردیف دارای مبلغ) · جمع مبلغ کل: ${formatMoney(
+        totalExportAmount
+      )} ${currency}.`
+    );
+  };
+
   const handleExportRegisteredListXlsx = () => {
     if (displayedRegisteredPayments.length === 0) return;
     const exportRows: ManualSalaryListExportRow[] = displayedRegisteredPayments.map(
@@ -1290,6 +1312,89 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sticky Top Employee Search Toolbar (Always pinned at very top) */}
+      <div className="sticky top-0 z-30 bg-white border border-teal-200 rounded-xl shadow-sm px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <label htmlFor="manual2-emp-search" className="sr-only">
+              جستجو در جدول پرداخت حقوق دستی ۲ (نام، نام خانوادگی یا کد پرسنلی)
+            </label>
+            <Search
+              className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="manual2-emp-search"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جستجوی کارمند (نام، نام خانوادگی یا کد پرسنلی)..."
+              className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="پاک کردن جستجوی پرداخت حقوق دستی ۲"
+                className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <select
+            aria-label="فیلتر وضعیت پرسنل پرداخت حقوق دستی ۲"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(
+                e.target.value as 'all' | 'active' | 'inactive'
+              )
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+          >
+            <option value="all">همه وضعیت‌ها</option>
+            <option value="active">فقط فعال</option>
+            <option value="inactive">فقط غیرفعال</option>
+          </select>
+
+          <select
+            aria-label="حالت محاسبه ردیف‌های جدید"
+            value={defaultImportMode}
+            onChange={(e) =>
+              setDefaultImportMode(e.target.value as ManualSalaryMode)
+            }
+            className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
+          >
+            <option value="override">حالت پیش‌فرض: جایگزین فیش ماه</option>
+            <option value="additional">حالت پیش‌فرض: پرداخت مجزا</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          <span>
+            نمایش{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(displayedEmployees.length)}
+            </strong>{' '}
+            از{' '}
+            <strong className="font-mono-num tabular-nums text-slate-900">
+              {toPersianDigits(employees.length)}
+            </strong>{' '}
+            کارمند
+          </span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
+            >
+              بازنشانی فیلترها
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Compact Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl shadow-xs px-5 py-4">
@@ -1340,14 +1445,14 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
       {/* Split Excel Import (Right) & Export + Custom Report Builder (Left) Panel */}
       <CollapsibleCard
         title="ورود و خروجی اکسل پرداخت حقوق دستی و گزارش‌ساز دلخواه"
-        subtitle="ورود و خروجی یکسان (ردیف | حوزه | نام و نام خانوادگی | جمع کل) با پشتیبانی از نام به‌هم‌چسبیده، تطبیق شباهت زیاد و کنترل اسامی نزدیک"
+        subtitle="ورود و خروجی یکسان (ردیف | نام و نام خانوادگی | مبلغ | محل خدمت / حوزه) با پشتیبانی از نام به‌هم‌چسبیده، حذف کلمه ریال/تومان و تایید پیش از ورود"
         defaultOpen={true}
         resizable={false}
       >
         <div className="p-4 space-y-4 bg-slate-50/60">
           <div className="flex flex-wrap items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl shadow-xs p-3.5">
-            {/* Right Side (RTL start): Matched 1-to-1 Unified Import & Export */}
-            <div className="flex flex-wrap items-center gap-2.5">
+            {/* Right Side (RTL start): Side-by-Side Import & Export */}
+            <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={excelInputRef}
                 type="file"
@@ -1358,26 +1463,38 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
               />
               <button
                 type="button"
+                data-testid="manual2-excel-import-btn"
                 disabled={!canEnterManualSalary2 || activeEmployees.length === 0}
                 onClick={() => excelInputRef.current?.click()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-teal-900 bg-teal-50 hover:bg-teal-100 border border-teal-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>ورود از اکسل یکسان (.xlsx / .csv)</span>
+                <span>ورود از اکسل (.xlsx / .csv)</span>
+              </button>
+              <button
+                type="button"
+                data-testid="manual2-excel-export-name-amount-unit-btn"
+                disabled={defaultImportExportRows.length === 0}
+                onClick={handleExportNameAmountUnitXlsx}
+                title="خروجی اکسل دقیق با ستون‌های ردیف | نام و نام خانوادگی | مبلغ | محل خدمت برای تنظیم و ورود مجدد"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>خروجی اکسل (نام، مبلغ، محل خدمت)</span>
               </button>
               <button
                 type="button"
                 disabled={defaultImportExportRows.length === 0}
                 onClick={handleExportDefaultImportModelXlsx}
-                title="خروجی دقیق مطابق ورود اکسل یکسان: ردیف | حوزه | نام و نام خانوادگی | جمع کل"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+                title="خروجی دقیق مطابق قالب یکسان: ردیف | حوزه | نام و نام خانوادگی | جمع کل"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-teal-800 bg-white hover:bg-teal-50 border border-teal-200 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>خروجی اکسل یکسان (.xlsx)</span>
               </button>
               <div className="text-[11px] text-slate-600 leading-5">
-                <span className="font-semibold text-slate-800">قالب یکسان ورود و خروجی:</span>{' '}
-                ردیف | حوزه | نام و نام خانوادگی | جمع کل
+                <span className="font-semibold text-slate-800">قالب پیشنهادی ورود و خروج:</span>{' '}
+                ردیف | نام و نام خانوادگی | مبلغ | محل خدمت یا حوزه
               </div>
             </div>
 
@@ -1713,7 +1830,7 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
                 <span>راهنمای ورودی اکسل (سمت راست)</span>
               </div>
               <p className="text-slate-600 leading-5">
-                فرمت پیش‌فرض ورود فایل اکسل «ردیف | حوزه | نام و نام خانوادگی | جمع کل» (نام و نام خانوادگی در یک ستون به‌هم‌چسبیده) است؛ اسامی با شباهت زیاد خودکار تطبیق داده می‌شوند و برای اسامی نزدیک انتخاب به شما سپرده می‌شود.
+                ستون‌های استاندارد ورود فایل اکسل «ردیف | نام و نام خانوادگی | مبلغ | محل خدمت / حوزه» (و همچنین «ردیف | حوزه | نام و نام خانوادگی | جمع کل») است. نام به‌هم‌چسبیده با اسامی پرسنل سامانه تطبیق داده می‌شود، کلمات ریال/تومان از مبلغ حذف می‌شوند و پیش از ورود اعداد تایید و بررسی اشکالات از شما گرفته می‌شود.
               </p>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-1">
@@ -1730,106 +1847,6 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
             </div>
           </div>
         </div>
-      </CollapsibleCard>
-
-      {/* Pure Shift Allowance Output Card (فقط خروجی حق شیفت) */}
-      <CollapsibleCard
-        accent="teal"
-        title={`خروجی حق شیفت (فقط لیست حق شیفت) — ${formatPeriodLabel(periodKey)}`}
-        subtitle="نمایش خالص لیست اضافه شیفت کارکنان رسمی و بازنشسته بدون سایر ستون‌ها و پرداخت‌های غیرمرتبط"
-        badge={
-          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded font-mono-num">
-            {toPersianDigits(shiftEligibleRows.length)} نفر
-          </span>
-        }
-        defaultOpen={true}
-        resizable={false}
-        headerActions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowShiftOutputModal(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-900 bg-white hover:bg-teal-50 border border-teal-200 rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>نمایش خالص فقط حق شیفت</span>
-            </button>
-            <button
-              type="button"
-              disabled={shiftEligibleRows.length === 0}
-              onClick={handleExportShiftAllowanceXlsx}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>خروجی اکسل حق شیفت (.xlsx)</span>
-            </button>
-          </div>
-        }
-      >
-        <div className="px-4 py-2.5 bg-teal-700 text-white text-xs sm:text-sm font-semibold text-center">
-          {shiftTitle}
-        </div>
-        {shiftEligibleRows.length === 0 ? (
-          <div className="py-6 px-4 text-center text-xs text-slate-500">
-            در این دوره هنوز مبلغی برای کارکنان رسمی یا بازنشسته در جدول پرداخت حقوق دستی ثبت نشده است.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700">
-                  <th className="py-2.5 px-3 whitespace-nowrap w-14">ردیف</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">نام و نام خانوادگی</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">کد ملی</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">کد پرسنلی</th>
-                  <th className="py-2.5 px-3 whitespace-nowrap">
-                    مبلغ حق الزحمه ({currency})
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
-                {shiftEligibleRows.map((row, idx) => (
-                  <tr key={`${row.personnelCode}-${idx}`} className="hover:bg-slate-50/70">
-                    <td className="py-2 px-3 font-mono-num tabular-nums text-slate-500 whitespace-nowrap">
-                      {toPersianDigits(idx + 1)}
-                    </td>
-                    <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
-                      {row.fullName}
-                    </td>
-                    <td
-                      className="py-2 px-3 font-mono-num tabular-nums text-slate-700 whitespace-nowrap"
-                      dir="ltr"
-                    >
-                      {row.nationalId}
-                    </td>
-                    <td
-                      className="py-2 px-3 font-mono-num tabular-nums text-slate-700 whitespace-nowrap"
-                      dir="ltr"
-                    >
-                      {row.personnelCode}
-                    </td>
-                    <td className="py-2 px-3 font-mono-num tabular-nums font-semibold text-teal-800 whitespace-nowrap">
-                      {formatMoney(row.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="bg-emerald-50 border-t border-emerald-200 text-xs font-bold text-slate-900">
-                  <td className="py-2.5 px-3 whitespace-nowrap">جمع کل</td>
-                  <td className="py-2.5 px-3 whitespace-nowrap">
-                    {toPersianDigits(shiftEligibleRows.length)} نفر
-                  </td>
-                  <td className="py-2.5 px-3" />
-                  <td className="py-2.5 px-3" />
-                  <td className="py-2.5 px-3 font-mono-num tabular-nums text-teal-900 text-sm whitespace-nowrap">
-                    {formatMoney(shiftTotalAmount)} {currency}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
       </CollapsibleCard>
 
       {/* Interactive Employee Salaries Entry Table */}
@@ -1873,96 +1890,14 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
           </div>
         }
       >
-        {/* Multi-Select Checkboxes & Search Toolbar */}
-        <div className="px-4 py-3.5 border-b border-slate-200 bg-slate-50/60 space-y-3">
+        {/* Multi-Select Checkboxes */}
+        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/60">
           <ManualSalaryFilterBar
             departments={departments}
             filters={filters}
             onChange={setFilters}
             idPrefix="manual2"
           />
-
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pt-2 border-t border-slate-200/80">
-            <div className="flex flex-wrap items-center gap-2 flex-1">
-              <div className="relative flex-1 min-w-[220px] max-w-md">
-                <label htmlFor="manual2-emp-search" className="sr-only">
-                  جستجو در جدول پرداخت حقوق دستی ۲ (نام، نام خانوادگی یا کد پرسنلی)
-                </label>
-                <Search
-                  className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="manual2-emp-search"
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="جستجو بر اساس نام، نام خانوادگی یا کد پرسنلی..."
-                  className="w-full pr-9 pl-8 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600 transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="پاک کردن جستجوی پرداخت حقوق دستی ۲"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
-              <select
-                aria-label="فیلتر وضعیت پرسنل پرداخت حقوق دستی ۲"
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(
-                    e.target.value as 'all' | 'active' | 'inactive'
-                  )
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
-              >
-                <option value="all">همه وضعیت‌ها</option>
-                <option value="active">فقط فعال</option>
-                <option value="inactive">فقط غیرفعال</option>
-              </select>
-
-              <select
-                aria-label="حالت محاسبه ردیف‌های جدید"
-                value={defaultImportMode}
-                onChange={(e) =>
-                  setDefaultImportMode(e.target.value as ManualSalaryMode)
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-md bg-white text-slate-700 focus:outline-none focus:border-teal-600"
-              >
-                <option value="override">حالت پیش‌فرض: جایگزین فیش ماه</option>
-                <option value="additional">حالت پیش‌فرض: پرداخت مجزا</option>
-              </select>
-            </div>
-
-            <div className="flex items-center gap-3 text-xs text-slate-600">
-              <span>
-                نمایش{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(displayedEmployees.length)}
-                </strong>{' '}
-                از{' '}
-                <strong className="font-mono-num tabular-nums text-slate-900">
-                  {toPersianDigits(employees.length)}
-                </strong>{' '}
-                کارمند
-              </span>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetAllFilters}
-                  className="text-teal-700 hover:text-teal-900 font-medium hover:underline whitespace-nowrap"
-                >
-                  بازنشانی فیلترها
-                </button>
-              )}
-            </div>
-          </div>
         </div>
 
         {duplicateAlarm && (
@@ -2673,6 +2608,106 @@ export const ManualSalary2Page: React.FC<ManualSalary2PageProps> = ({
                     {formatMoney(totalRegisteredListAmount)} {currency}
                   </td>
                   <td className="py-2.5 px-3" colSpan={4} />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </CollapsibleCard>
+
+      {/* Pure Shift Allowance Output Card (فقط خروجی حق شیفت) */}
+      <CollapsibleCard
+        accent="teal"
+        title={`خروجی حق شیفت (فقط لیست حق شیفت) — ${formatPeriodLabel(periodKey)}`}
+        subtitle="نمایش خالص لیست اضافه شیفت کارکنان رسمی و بازنشسته بدون سایر ستون‌ها و پرداخت‌های غیرمرتبط"
+        badge={
+          <span className="inline-flex items-center px-2 py-0.5 text-[11px] font-medium text-teal-800 bg-white border border-teal-200 rounded font-mono-num">
+            {toPersianDigits(shiftEligibleRows.length)} نفر
+          </span>
+        }
+        defaultOpen={false}
+        resizable={false}
+        headerActions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowShiftOutputModal(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-teal-900 bg-white hover:bg-teal-50 border border-teal-200 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>نمایش خالص فقط حق شیفت</span>
+            </button>
+            <button
+              type="button"
+              disabled={shiftEligibleRows.length === 0}
+              onClick={handleExportShiftAllowanceXlsx}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>خروجی اکسل حق شیفت (.xlsx)</span>
+            </button>
+          </div>
+        }
+      >
+        <div className="px-4 py-2.5 bg-teal-700 text-white text-xs sm:text-sm font-semibold text-center">
+          {shiftTitle}
+        </div>
+        {shiftEligibleRows.length === 0 ? (
+          <div className="py-6 px-4 text-center text-xs text-slate-500">
+            در این دوره هنوز مبلغی برای کارکنان رسمی یا بازنشسته در جدول پرداخت حقوق دستی ثبت نشده است.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700">
+                  <th className="py-2.5 px-3 whitespace-nowrap w-14">ردیف</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">نام و نام خانوادگی</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">کد ملی</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">کد پرسنلی</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">
+                    مبلغ حق الزحمه ({currency})
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-xs">
+                {shiftEligibleRows.map((row, idx) => (
+                  <tr key={`${row.personnelCode}-${idx}`} className="hover:bg-slate-50/70">
+                    <td className="py-2 px-3 font-mono-num tabular-nums text-slate-500 whitespace-nowrap">
+                      {toPersianDigits(idx + 1)}
+                    </td>
+                    <td className="py-2 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                      {row.fullName}
+                    </td>
+                    <td
+                      className="py-2 px-3 font-mono-num tabular-nums text-slate-700 whitespace-nowrap"
+                      dir="ltr"
+                    >
+                      {row.nationalId}
+                    </td>
+                    <td
+                      className="py-2 px-3 font-mono-num tabular-nums text-slate-700 whitespace-nowrap"
+                      dir="ltr"
+                    >
+                      {row.personnelCode}
+                    </td>
+                    <td className="py-2 px-3 font-mono-num tabular-nums font-semibold text-teal-800 whitespace-nowrap">
+                      {formatMoney(row.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="bg-emerald-50 border-t border-emerald-200 text-xs font-bold text-slate-900">
+                  <td className="py-2.5 px-3 whitespace-nowrap">جمع کل</td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {toPersianDigits(shiftEligibleRows.length)} نفر
+                  </td>
+                  <td className="py-2.5 px-3" />
+                  <td className="py-2.5 px-3" />
+                  <td className="py-2.5 px-3 font-mono-num tabular-nums text-teal-900 text-sm whitespace-nowrap">
+                    {formatMoney(shiftTotalAmount)} {currency}
+                  </td>
                 </tr>
               </tfoot>
             </table>
